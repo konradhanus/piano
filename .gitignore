@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build output
+frontend/dist/
+
+# Python cache & runtime data
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+backend/data/
+
+# Local tooling / screenshots
+.hallmark/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

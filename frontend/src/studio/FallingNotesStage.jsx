@@ -1,0 +1,1084 @@
+/**
+ * Synthesia-style 60 FPS Falling Notes + Interactive 61-key Casio LK-280 Canvas Engine.
+ *
+ * Reliability upgrades:
+ *  - Guaranteed 180ms minimum visual LED & key illumination on fast clicks/taps
+ *  - Bright LED bar illuminated on EVERY clicked/pressed key (white & black), not only guide notes
+ *  - Multi-pointer tracking (Map<pointerId, midi>) + generous hit-testing (no subpixel dead gaps)
+ *  - Clicking/typing keys when paused/free-playing also lights the physical Casio LK-280 LEDs
+ *  - Wait Mode accepts early hits within the 0.45s LED lookahead window (never forces double-presses)
+ *  - Passes unique note IDs to casioMidi.syncTargetLights so consecutive identical notes (E4 -> E4)
+ *    always re-trigger the physical Casio LK-280 LED cleanly
+ */
+
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  CASIO_61_MAX,
+  CASIO_61_MIN,
+  PIANO_88_MAX,
+  PIANO_88_MIN,
+  QWERTY_TO_MIDI,
+  MIDI_TO_QWERTY_HINT,
+  buildKeyboardLayout,
+  midiToNoteName,
+} from '../utils/musicTheory.js';
+import { casioMidi } from '../midi/casioMidi.js';
+import { pianoSynth } from '../audio/pianoSynth.js';
+
+function readStagePalette() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => (s.getPropertyValue(name) || '').trim() || fallback;
+  return {
+    bgTop: v('--stage-bg-top', '#0d1320'),
+    bgBottom: v('--stage-bg-bottom', '#121928'),
+    gridOctave: v('--stage-grid-octave', 'rgba(210, 220, 240, 0.11)'),
+    gridBlackLane: v('--stage-grid-black', 'rgba(7, 10, 18, 0.34)'),
+    gridBeat: v('--stage-grid-beat', 'rgba(210, 220, 240, 0.06)'),
+    gridBar: v('--stage-grid-bar', 'rgba(210, 220, 240, 0.14)'),
+    strikeLine: v('--stage-strike-line', 'rgba(226, 180, 124, 0.65)'),
+    rhFill: v('--note-rh', '#e2b47c'),
+    rhBorder: v('--note-rh-edge', '#f5d8b2'),
+    rhInk: v('--note-rh-ink', '#1e160c'),
+    lhFill: v('--note-lh', '#72b5c4'),
+    lhBorder: v('--note-lh-edge', '#aad8e2'),
+    lhInk: v('--note-lh-ink', '#0d1e24'),
+    hitOk: v('--note-hit-ok', '#78c996'),
+    hitErr: v('--note-hit-err', '#df766c'),
+    ledGlow: v('--key-led', '#e86850'),
+    whiteKeyTop: v('--key-white-top', '#edeae2'),
+    whiteKeyBottom: v('--key-white-bottom', '#dcd7cc'),
+    blackKeyTop: v('--key-black-top', '#242936'),
+    blackKeyBottom: v('--key-black-bottom', '#141821'),
+  };
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+const MIN_VISUAL_FLASH_MS = 180;
+
+export default function FallingNotesStage({
+  song,
+  mode, // 'wait' | 'rhythm' | 'demo'
+  handMode, // 'both' | 'right' | 'left'
+  accompanyOtherHand,
+  isPlaying,
+  tempoScale,
+  metronomeOn,
+  notation, // 'pl' | 'intl' | 'solfege'
+  keyLabelMode, // 'all' | 'c_only' | 'active' | 'qwerty'
+  showFingers,
+  keyRange, // '61' | '88'
+  loopRange, // { a: number|null, b: number|null }
+  seekVersion,
+  seekTargetSec,
+  onTimeUpdate,
+  onStatsUpdate,
+  onSongComplete,
+  onWaitPromptChange,
+  onStopRequest,
+}) {
+  const canvasRef = useRef(null);
+  const containerRef = useRef(null);
+
+  const minMidi = keyRange === '88' ? PIANO_88_MIN : CASIO_61_MIN;
+  const maxMidi = keyRange === '88' ? PIANO_88_MAX : CASIO_61_MAX;
+  const layoutRef = useRef(buildKeyboardLayout(minMidi, maxMidi));
+  useEffect(() => {
+    layoutRef.current = buildKeyboardLayout(minMidi, maxMidi);
+  }, [minMidi, maxMidi]);
+
+  const [countdown, setCountdown] = useState(0);
+
+  const engineRef = useRef({
+    songTime: -1.2,
+    duration: 0,
+    bpm: 100,
+    timeSigTop: 4,
+    notes: [],
+    noteState: [], // 0=pending, 1=hit, 2=missed, 3=autoplayed
+    autoPlayed: new Set(),
+    // Currently physically held keys: midi -> { source, ts, matchStatus }
+    pressedPitches: new Map(),
+    // Minimum visual flash hold so even a 5ms click/tap ALWAYS lights up visibly on screen
+    visualFlash: new Map(), // midi -> { untilTs, matchStatus }
+    // Multi-pointer map for mouse/touch clicking & dragging without dropped events
+    activePointers: new Map(), // pointerId -> midi
+    waitClusterIndices: [],
+    waitingNow: false,
+    lastBeatIndex: -999,
+    particles: [],
+    stats: {
+      hits: 0,
+      perfect: 0,
+      good: 0,
+      missed: 0,
+      wrong: 0,
+      streak: 0,
+      maxStreak: 0,
+      totalTarget: 0,
+    },
+    completedFired: false,
+    lastFrameTs: 0,
+    lastUiSyncTs: 0,
+    lastWaitKeyStr: '',
+  });
+
+  const propsRef = useRef({});
+  propsRef.current = {
+    song,
+    mode,
+    handMode,
+    accompanyOtherHand,
+    isPlaying,
+    tempoScale,
+    metronomeOn,
+    notation,
+    keyLabelMode,
+    showFingers,
+    loopRange,
+    onTimeUpdate,
+    onStatsUpdate,
+    onSongComplete,
+    onWaitPromptChange,
+    onStopRequest,
+  };
+
+  const isTargetHand = useCallback((hand, currentHandMode) => {
+    if (currentHandMode === 'both') return true;
+    return hand === currentHandMode;
+  }, []);
+
+  // Reset engine whenever song changes
+  useEffect(() => {
+    const st = engineRef.current;
+    const notes = (song?.notes || []).map((n, idx) => ({
+      ...n,
+      _idx: idx,
+      end: n.end ?? n.start + (n.duration || 0.3),
+      duration: n.duration ?? Math.max(0.08, (n.end ?? n.start + 0.3) - n.start),
+      hand: n.hand || (n.pitch >= 60 ? 'right' : 'left'),
+    }));
+    notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+
+    st.notes = notes;
+    st.noteState = new Array(notes.length).fill(0);
+    st.autoPlayed = new Set();
+    st.songTime = -1.2;
+    st.duration = song?.duration || notes.reduce((mx, n) => Math.max(mx, n.end), 0) || 1;
+    st.bpm = song?.bpm || 100;
+    st.timeSigTop = song?.timeSignature?.[0] || 4;
+    st.waitClusterIndices = [];
+    st.waitingNow = false;
+    st.lastBeatIndex = -999;
+    st.particles = [];
+    st.completedFired = false;
+    st.lastWaitKeyStr = '';
+
+    const totalTarget = notes.filter((n) => isTargetHand(n.hand, propsRef.current.handMode)).length;
+    st.stats = {
+      hits: 0,
+      perfect: 0,
+      good: 0,
+      missed: 0,
+      wrong: 0,
+      streak: 0,
+      maxStreak: 0,
+      totalTarget,
+    };
+
+    casioMidi.allLightsOff();
+    pianoSynth.allNotesOff();
+    propsRef.current.onTimeUpdate?.(0, st.duration);
+    propsRef.current.onStatsUpdate?.({ ...st.stats });
+    propsRef.current.onWaitPromptChange?.(null);
+  }, [song, isTargetHand]);
+
+  useEffect(() => {
+    const st = engineRef.current;
+    st.stats.totalTarget = st.notes.filter((n) => isTargetHand(n.hand, handMode)).length;
+    st.waitClusterIndices = [];
+    st.waitingNow = false;
+    casioMidi.allLightsOff();
+    propsRef.current.onStatsUpdate?.({ ...st.stats });
+  }, [handMode, mode, isTargetHand]);
+
+  useEffect(() => {
+    if (seekVersion === 0) return;
+    const st = engineRef.current;
+    const target = Math.max(0, Number(seekTargetSec) || 0);
+    st.songTime = target === 0 ? -0.9 : target;
+    st.completedFired = false;
+    st.waitClusterIndices = [];
+    st.waitingNow = false;
+    st.lastBeatIndex = -999;
+    st.autoPlayed.clear();
+    for (let i = 0; i < st.notes.length; i++) {
+      st.noteState[i] = st.notes[i].start < target - 0.05 ? 3 : 0;
+    }
+    if (target === 0) {
+      st.stats = {
+        hits: 0,
+        perfect: 0,
+        good: 0,
+        missed: 0,
+        wrong: 0,
+        streak: 0,
+        maxStreak: 0,
+        totalTarget: st.notes.filter((n) => isTargetHand(n.hand, propsRef.current.handMode)).length,
+      };
+      propsRef.current.onStatsUpdate?.({ ...st.stats });
+    }
+    casioMidi.allLightsOff();
+    pianoSynth.allNotesOff();
+    propsRef.current.onTimeUpdate?.(Math.max(0, st.songTime), st.duration);
+  }, [seekVersion, seekTargetSec, isTargetHand]);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      casioMidi.allLightsOff();
+      pianoSynth.allNotesOff();
+      setCountdown(0);
+    }
+  }, [isPlaying]);
+
+  // Process a user key press (from Casio LK-280 USB MIDI, mouse/touch, or QWERTY)
+  const handleUserNoteOn = useCallback(
+    (pitch, velocity = 90, source = 'midi') => {
+      const st = engineRef.current;
+      const p = propsRef.current;
+      const now = performance.now();
+
+      pianoSynth.unlock();
+      pianoSynth.noteOn(pitch, velocity);
+
+      // When user clicks on screen or types QWERTY while paused (or free-playing),
+      // mirror the press onto the physical Casio LK-280 LED key too!
+      if (source !== 'midi' && !p.isPlaying) {
+        casioMidi.lightKeyOn(pitch, pitch >= 60 ? 'right' : 'left');
+      }
+
+      let matchStatus = 'free';
+
+      if (p.isPlaying && p.mode === 'wait') {
+        // 1. Check active frozen Wait Mode cluster first
+        let matchIdx = -1;
+        if (st.waitClusterIndices.length > 0) {
+          const found = st.waitClusterIndices.find(
+            (idx) => st.noteState[idx] === 0 && st.notes[idx].pitch === pitch
+          );
+          if (found !== undefined) matchIdx = found;
+        }
+
+        // 2. Also accept early hits within the 0.48s LED lookahead window (even before bar freezes!)
+        if (matchIdx === -1) {
+          matchIdx = st.notes.findIndex(
+            (n, i) =>
+              st.noteState[i] === 0 &&
+              n.pitch === pitch &&
+              isTargetHand(n.hand, p.handMode) &&
+              n.start - st.songTime <= 0.48 &&
+              n.start - st.songTime >= -0.25
+          );
+        }
+
+        if (matchIdx !== -1) {
+          st.noteState[matchIdx] = 1;
+          st.stats.hits += 1;
+          st.stats.perfect += 1;
+          st.stats.streak += 1;
+          st.stats.maxStreak = Math.max(st.stats.maxStreak, st.stats.streak);
+          matchStatus = 'ok';
+          st.particles.push({ pitch, color: 'ok', born: now });
+
+          if (st.waitClusterIndices.length > 0) {
+            const remaining = st.waitClusterIndices.filter((idx) => st.noteState[idx] === 0);
+            if (remaining.length === 0) {
+              st.waitClusterIndices = [];
+              st.waitingNow = false;
+            }
+          }
+          p.onStatsUpdate?.({ ...st.stats });
+        } else if (st.waitClusterIndices.length > 0) {
+          st.stats.wrong += 1;
+          st.stats.streak = 0;
+          matchStatus = 'wrong';
+          st.particles.push({ pitch, color: 'err', born: now });
+          p.onStatsUpdate?.({ ...st.stats });
+        } else {
+          st.particles.push({ pitch, color: 'free', born: now });
+        }
+      } else if (p.isPlaying && p.mode === 'rhythm') {
+        let bestIdx = -1;
+        let bestDelta = 0.28;
+        for (let i = 0; i < st.notes.length; i++) {
+          if (st.noteState[i] !== 0) continue;
+          const n = st.notes[i];
+          if (n.pitch !== pitch || !isTargetHand(n.hand, p.handMode)) continue;
+          const d = Math.abs(n.start - st.songTime);
+          if (d < bestDelta) {
+            bestDelta = d;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx !== -1) {
+          st.noteState[bestIdx] = 1;
+          st.stats.hits += 1;
+          if (bestDelta <= 0.11) st.stats.perfect += 1;
+          else st.stats.good += 1;
+          st.stats.streak += 1;
+          st.stats.maxStreak = Math.max(st.stats.maxStreak, st.stats.streak);
+          matchStatus = 'ok';
+          st.particles.push({ pitch, color: 'ok', born: now });
+          p.onStatsUpdate?.({ ...st.stats });
+        } else {
+          st.stats.wrong += 1;
+          st.stats.streak = 0;
+          matchStatus = 'wrong';
+          st.particles.push({ pitch, color: 'err', born: now });
+          p.onStatsUpdate?.({ ...st.stats });
+        }
+      } else {
+        // Free play / paused / demo: always give immediate tactile ripple
+        st.particles.push({ pitch, color: 'free', born: now });
+      }
+
+      st.pressedPitches.set(pitch, { source, ts: now, matchStatus });
+      st.visualFlash.set(pitch, { untilTs: now + MIN_VISUAL_FLASH_MS, matchStatus });
+    },
+    [isTargetHand]
+  );
+
+  const handleUserNoteOff = useCallback((pitch, source = 'midi') => {
+    const st = engineRef.current;
+    const p = propsRef.current;
+    st.pressedPitches.delete(pitch);
+    pianoSynth.noteOff(pitch);
+    if (source !== 'midi' && !p.isPlaying) {
+      casioMidi.lightKeyOff(pitch, pitch >= 60 ? 'right' : 'left', 160);
+    }
+  }, []);
+
+  // Subscribe to physical Casio LK-280 MIDI Input & Sustain Pedal
+  useEffect(() => {
+    const unsubNote = casioMidi.onNote((ev) => {
+      if (ev.type === 'noteon') handleUserNoteOn(ev.pitch, ev.velocity, 'midi');
+      else handleUserNoteOff(ev.pitch, 'midi');
+    });
+    const unsubSustain = casioMidi.onSustain((down) => pianoSynth.setSustain(down));
+    return () => {
+      unsubNote();
+      unsubSustain();
+    };
+  }, [handleUserNoteOn, handleUserNoteOff]);
+
+  // Subscribe to computer QWERTY keyboard fallback
+  useEffect(() => {
+    const downKeys = new Set();
+    const onKeyDown = (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const midi = QWERTY_TO_MIDI[e.code];
+      if (midi !== undefined) {
+        e.preventDefault();
+        downKeys.add(e.code);
+        handleUserNoteOn(midi, 88, 'qwerty');
+      }
+    };
+    const onKeyUp = (e) => {
+      const midi = QWERTY_TO_MIDI[e.code];
+      if (midi !== undefined && downKeys.has(e.code)) {
+        downKeys.delete(e.code);
+        handleUserNoteOff(midi, 'qwerty');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [handleUserNoteOn, handleUserNoteOff]);
+
+  // Main 60 FPS Simulation + Canvas Render Loop
+  useEffect(() => {
+    let rafId = 0;
+
+    const tick = (nowTs) => {
+      rafId = requestAnimationFrame(tick);
+      const canvas = canvasRef.current;
+      const container = containerRef.current;
+      if (!canvas || !container) return;
+
+      const st = engineRef.current;
+      const p = propsRef.current;
+      const dtRaw = st.lastFrameTs ? Math.min(0.05, (nowTs - st.lastFrameTs) / 1000) : 0;
+      st.lastFrameTs = nowTs;
+
+      // Expire completed visual flashes
+      for (const [m, flash] of Array.from(st.visualFlash.entries())) {
+        if (nowTs >= flash.untilTs) st.visualFlash.delete(m);
+      }
+
+      const loopA = p.loopRange?.a;
+      const loopB = p.loopRange?.b;
+      const hasLoop = loopA !== null && loopB !== null && loopB > loopA + 0.5;
+
+      // 1. Advance playback time & compute Casio LK-280 LED targets
+      //    Keys stay continuously lit from note start (or cue) ALL THE WAY until note end (release moment)!
+      const ledByPitch = new Map(); // pitch -> { pitch, hand, id, priority }
+      const addLedTarget = (note, priority) => {
+        const existing = ledByPitch.get(note.pitch);
+        if (!existing || priority > existing.priority) {
+          ledByPitch.set(note.pitch, {
+            pitch: note.pitch,
+            hand: note.hand,
+            id: `n${note._idx}`,
+            priority,
+          });
+        }
+      };
+
+      if (p.isPlaying && st.notes.length > 0) {
+        const dtSong = dtRaw * (p.tempoScale || 1.0);
+        let nextWaitCluster = [];
+
+        if (p.mode === 'wait') {
+          let nextIdx = -1;
+          for (let i = 0; i < st.notes.length; i++) {
+            if (st.noteState[i] === 0 && isTargetHand(st.notes[i].hand, p.handMode)) {
+              nextIdx = i;
+              break;
+            }
+          }
+
+          if (nextIdx !== -1) {
+            const nextNote = st.notes[nextIdx];
+            const cluster = [];
+            for (let j = nextIdx; j < st.notes.length; j++) {
+              const cand = st.notes[j];
+              if (cand.start - nextNote.start > 0.075) break;
+              if (st.noteState[j] === 0 && isTargetHand(cand.hand, p.handMode)) {
+                cluster.push(j);
+              }
+            }
+            nextWaitCluster = cluster;
+
+            if (st.songTime + dtSong >= nextNote.start) {
+              st.songTime = nextNote.start;
+              st.waitClusterIndices = cluster;
+              st.waitingNow = true;
+            } else {
+              st.songTime += dtSong;
+              st.waitClusterIndices = [];
+              st.waitingNow = false;
+            }
+          } else {
+            st.songTime += dtSong;
+            st.waitClusterIndices = [];
+            st.waitingNow = false;
+          }
+        } else {
+          st.songTime += dtSong;
+          st.waitClusterIndices = [];
+          st.waitingNow = false;
+        }
+
+        if (hasLoop && st.songTime >= loopB) {
+          st.songTime = loopA;
+          st.waitClusterIndices = [];
+          st.waitingNow = false;
+          st.autoPlayed.clear();
+          st.lastBeatIndex = -999;
+          for (let i = 0; i < st.notes.length; i++) {
+            if (st.notes[i].start >= loopA - 0.02 && st.notes[i].start <= loopB + 0.05) {
+              st.noteState[i] = 0;
+            }
+          }
+          casioMidi.allLightsOff();
+        }
+
+        if (st.songTime < 0) {
+          const beatSec = 60 / Math.max(40, st.bpm);
+          const beatsLeft = Math.ceil(Math.abs(st.songTime) / beatSec);
+          setCountdown((prev) => (prev !== beatsLeft ? beatsLeft : prev));
+        } else {
+          setCountdown((prev) => (prev !== 0 ? 0 : prev));
+        }
+
+        if (p.metronomeOn && !st.waitingNow && st.songTime >= -0.02) {
+          const beatSec = 60 / Math.max(40, st.bpm);
+          const beatIdx = Math.floor(st.songTime / beatSec);
+          if (beatIdx !== st.lastBeatIndex) {
+            st.lastBeatIndex = beatIdx;
+            pianoSynth.playMetronomeClick(beatIdx % st.timeSigTop === 0);
+          }
+        }
+
+        const lookaheadSec = (casioMidi.settings.lookaheadMs || 0) / 1000;
+        const recentlyEndedPitch = new Set();
+
+        for (let i = 0; i < st.notes.length; i++) {
+          const n = st.notes[i];
+          const isTarget = isTargetHand(n.hand, p.handMode);
+          const shouldAutoPlay =
+            p.mode === 'demo' || (!isTarget && p.accompanyOtherHand && p.handMode !== 'both');
+
+          if (shouldAutoPlay && !st.autoPlayed.has(i) && st.songTime >= n.start && st.songTime <= n.start + 0.16) {
+            st.autoPlayed.add(i);
+            const scaledDur = Math.max(0.08, n.duration / (p.tempoScale || 1.0));
+            pianoSynth.noteOn(n.pitch, Math.round((n.velocity || 82) * (isTarget ? 1.0 : 0.72)), scaledDur);
+            casioMidi.sendAudioNote(n.pitch, n.velocity || 82, true);
+            setTimeout(() => casioMidi.sendAudioNote(n.pitch, 0, false), scaledDur * 1000);
+          }
+
+          if (p.mode === 'rhythm' && isTarget && st.noteState[i] === 0 && st.songTime > n.start + 0.28) {
+            st.noteState[i] = 2;
+            st.stats.missed += 1;
+            st.stats.streak = 0;
+            p.onStatsUpdate?.({ ...st.stats });
+          }
+
+          // Track pitches whose note JUST ended (< 70ms ago) so repeated notes show a crisp release blink
+          if (st.songTime >= n.end - 0.015 && st.songTime - n.end <= 0.07) {
+            recentlyEndedPitch.add(n.pitch);
+          }
+
+          // Keep EVERY active note lit continuously on Casio LK-280 from n.start ALL THE WAY to n.end!
+          const lightThis = p.mode === 'demo' || isTarget;
+          if (lightThis && st.noteState[i] !== 2) {
+            if (st.songTime >= n.start - 0.01 && st.songTime < n.end - 0.015) {
+              addLedTarget(n, 3);
+            } else if (
+              p.mode !== 'wait' &&
+              lookaheadSec > 0 &&
+              st.songTime + lookaheadSec >= n.start &&
+              st.songTime < n.start
+            ) {
+              addLedTarget(n, 1);
+            }
+          }
+        }
+
+        // In Wait Mode: ensure currently waiting keys (priority 4) stay solidly lit,
+        // and cue upcoming keys up to 0.35s ahead (unless that exact pitch is still sustaining or just released)
+        if (p.mode === 'wait' && nextWaitCluster.length > 0) {
+          const firstWaitNote = st.notes[nextWaitCluster[0]];
+          if (st.waitingNow) {
+            for (const idx of nextWaitCluster) {
+              addLedTarget(st.notes[idx], 4);
+            }
+          } else if (firstWaitNote.start - st.songTime <= 0.35) {
+            for (const idx of nextWaitCluster) {
+              const cn = st.notes[idx];
+              if (!recentlyEndedPitch.has(cn.pitch)) {
+                addLedTarget(cn, 1);
+              }
+            }
+          }
+        }
+
+        casioMidi.syncTargetLights(Array.from(ledByPitch.values()));
+
+        if (p.mode === 'wait' && st.waitingNow && st.waitClusterIndices.length > 0) {
+          const waitingNotes = st.waitClusterIndices
+            .filter((idx) => st.noteState[idx] === 0)
+            .map((idx) => st.notes[idx]);
+          const sig = waitingNotes.map((n) => `${n.pitch}:${n.finger}`).join(',');
+          if (sig !== st.lastWaitKeyStr) {
+            st.lastWaitKeyStr = sig;
+            p.onWaitPromptChange?.(waitingNotes);
+          }
+        } else if (st.lastWaitKeyStr !== '') {
+          st.lastWaitKeyStr = '';
+          p.onWaitPromptChange?.(null);
+        }
+
+        if (!hasLoop && !st.completedFired && st.songTime > st.duration + 0.65) {
+          st.completedFired = true;
+          casioMidi.allLightsOff();
+          p.onSongComplete?.({ ...st.stats });
+        }
+
+        if (nowTs - st.lastUiSyncTs > 66) {
+          st.lastUiSyncTs = nowTs;
+          p.onTimeUpdate?.(Math.max(0, Math.min(st.duration, st.songTime)), st.duration);
+        }
+      } else if (st.lastWaitKeyStr !== '') {
+        st.lastWaitKeyStr = '';
+        p.onWaitPromptChange?.(null);
+      }
+
+      // 2. Render Falling Notes & 61-Key Piano Keyboard on High-DPI Canvas
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(320, Math.floor(rect.width));
+      const height = Math.max(320, Math.floor(rect.height));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+      if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const pal = readStagePalette();
+      const layout = layoutRef.current;
+      const whiteW = width / layout.whiteCount;
+      const keyH = Math.max(108, Math.min(156, Math.round(height * 0.27)));
+      const strikeY = height - keyH;
+      const lookaheadVisibleSec = 3.2;
+      const pxPerSec = strikeY / lookaheadVisibleSec;
+
+      // A. Background gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, strikeY);
+      bgGrad.addColorStop(0, pal.bgTop);
+      bgGrad.addColorStop(1, pal.bgBottom);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, strikeY);
+
+      // B. Vertical piano-lane shading
+      for (const bk of layout.blackKeys) {
+        const bx = bk.xUnit * whiteW;
+        const bw = bk.widthUnit * whiteW;
+        ctx.fillStyle = pal.gridBlackLane;
+        ctx.fillRect(bx, 0, bw, strikeY);
+      }
+      for (const wk of layout.whiteKeys) {
+        const semi = ((wk.midi % 12) + 12) % 12;
+        if (semi === 0) {
+          const x = Math.round(wk.xUnit * whiteW) + 0.5;
+          ctx.strokeStyle = wk.midi === 60 ? 'rgba(226, 180, 124, 0.24)' : pal.gridOctave;
+          ctx.lineWidth = wk.midi === 60 ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, strikeY);
+          ctx.stroke();
+        }
+      }
+
+      // C. Scrolling beat & bar lines
+      const beatSec = 60 / Math.max(40, st.bpm);
+      const minVisTime = st.songTime - 0.1;
+      const maxVisTime = st.songTime + lookaheadVisibleSec + 0.2;
+      const firstBeat = Math.max(0, Math.floor(minVisTime / beatSec));
+      const lastBeat = Math.ceil(maxVisTime / beatSec);
+      for (let b = firstBeat; b <= lastBeat; b++) {
+        const bt = b * beatSec;
+        const y = strikeY - (bt - st.songTime) * pxPerSec;
+        if (y < 0 || y > strikeY) continue;
+        const isBar = b % st.timeSigTop === 0;
+        ctx.strokeStyle = isBar ? pal.gridBar : pal.gridBeat;
+        ctx.lineWidth = isBar ? 1 : 0.75;
+        ctx.beginPath();
+        ctx.moveTo(0, Math.round(y) + 0.5);
+        ctx.lineTo(width, Math.round(y) + 0.5);
+        ctx.stroke();
+      }
+
+      if (hasLoop) {
+        for (const [lt, lbl] of [
+          [loopA, 'A'],
+          [loopB, 'B'],
+        ]) {
+          const ly = strikeY - (lt - st.songTime) * pxPerSec;
+          if (ly >= 0 && ly <= strikeY) {
+            ctx.strokeStyle = 'rgba(226, 180, 124, 0.55)';
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(0, ly);
+            ctx.lineTo(width, ly);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = pal.rhFill;
+            ctx.font = '500 11px "Figtree", sans-serif';
+            ctx.fillText(`Pętla ${lbl}`, 10, ly - 5);
+          }
+        }
+      }
+
+      // D. Draw falling notes
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, width, strikeY);
+      ctx.clip();
+
+      const guideKeyMap = new Map();
+
+      for (let i = 0; i < st.notes.length; i++) {
+        const n = st.notes[i];
+        if (n.end < st.songTime - 0.15) continue;
+        if (n.start > maxVisTime) break;
+
+        const keyGeo = layout.byMidi.get(n.pitch);
+        if (!keyGeo) continue;
+
+        const isTarget = isTargetHand(n.hand, p.handMode);
+        const stateVal = st.noteState[i];
+        const isWaitingNote = st.waitClusterIndices.includes(i) && stateVal === 0;
+
+        const padX = keyGeo.black ? 1.5 : 2;
+        const x = keyGeo.xUnit * whiteW + padX;
+        const w = Math.max(6, keyGeo.widthUnit * whiteW - padX * 2);
+        const yBottom = strikeY - (n.start - st.songTime) * pxPerSec;
+        const rawH = Math.max(12, n.duration * pxPerSec - 2);
+        const yTop = yBottom - rawH;
+
+        const isRight = n.hand !== 'left';
+        let fill = isRight ? pal.rhFill : pal.lhFill;
+        let edge = isRight ? pal.rhBorder : pal.lhBorder;
+        let textCol = isRight ? pal.rhInk : pal.lhInk;
+
+        let alpha = isTarget ? 0.96 : 0.36;
+        if (stateVal === 1) {
+          fill = pal.hitOk;
+          edge = '#b9eccb';
+          alpha = 0.85;
+        } else if (stateVal === 2) {
+          fill = pal.hitErr;
+          edge = '#f2aba4';
+          alpha = 0.55;
+        }
+
+        ctx.globalAlpha = alpha;
+        roundRect(ctx, x, yTop, w, rawH, 5);
+        ctx.fillStyle = fill;
+        ctx.fill();
+
+        ctx.strokeStyle = isWaitingNote ? '#fff5e4' : edge;
+        ctx.lineWidth = isWaitingNote ? 2 : 1;
+        ctx.stroke();
+
+        if (rawH >= 20 && w >= 12) {
+          ctx.fillStyle = textCol;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          const noteLabel = midiToNoteName(n.pitch, p.notation, false);
+          if (p.showFingers && n.finger >= 1 && n.finger <= 5 && rawH >= 34) {
+            ctx.font = '500 11px "Figtree", sans-serif';
+            ctx.fillText(noteLabel, x + w * 0.5, yBottom - 4);
+            ctx.font = '500 10px "JetBrains Mono", monospace';
+            ctx.fillText(String(n.finger), x + w * 0.5, yBottom - 17);
+          } else {
+            ctx.font = '500 10px "Figtree", sans-serif';
+            const txt = p.showFingers && n.finger >= 1 && n.finger <= 5 ? `${noteLabel} ${n.finger}` : noteLabel;
+            ctx.fillText(w < 22 ? noteLabel : txt, x + w * 0.5, yBottom - 4);
+          }
+        }
+
+        ctx.globalAlpha = 1;
+
+        const isAtLine =
+          isWaitingNote ||
+          (st.songTime >= n.start - 0.02 &&
+            st.songTime < n.end - 0.015 &&
+            stateVal !== 2 &&
+            (p.mode === 'demo' || isTarget));
+        if (isAtLine) {
+          guideKeyMap.set(n.pitch, {
+            hand: n.hand,
+            finger: n.finger,
+            waiting: isWaitingNote,
+            holding: stateVal === 1,
+          });
+        }
+      }
+
+      ctx.restore();
+
+      // E. Hit-ripple pulse markers on strike line
+      const aliveParticles = [];
+      for (const pt of st.particles) {
+        const age = (nowTs - pt.born) / 320;
+        if (age >= 1) continue;
+        aliveParticles.push(pt);
+        const kg = layout.byMidi.get(pt.pitch);
+        if (!kg) continue;
+        const cx = (kg.xUnit + kg.widthUnit * 0.5) * whiteW;
+        const r = 6 + age * 18;
+        ctx.save();
+        ctx.globalAlpha = (1 - age) * 0.78;
+        ctx.strokeStyle = pt.color === 'ok' ? pal.hitOk : pt.color === 'err' ? pal.hitErr : pal.rhFill;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, strikeY, r, Math.PI, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+      st.particles = aliveParticles;
+
+      // F. Machined strike bar
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, strikeY - 3, width, 6);
+      ctx.fillStyle = pal.strikeLine;
+      ctx.fillRect(0, strikeY - 1, width, 2);
+
+      // G. 61-Key (or 88-Key) Piano Keyboard — White keys then Black keys
+      const blackH = Math.round(keyH * 0.62);
+
+      const getActivePress = (midi) => st.pressedPitches.get(midi) || st.visualFlash.get(midi) || null;
+
+      // White keys
+      for (const wk of layout.whiteKeys) {
+        const x = wk.xUnit * whiteW;
+        const w = whiteW;
+        const pressed = getActivePress(wk.midi);
+        const guide = guideKeyMap.get(wk.midi);
+
+        const g = ctx.createLinearGradient(0, strikeY + 3, 0, height);
+        if (pressed) {
+          if (pressed.matchStatus === 'wrong') {
+            g.addColorStop(0, '#df766c');
+            g.addColorStop(1, '#a94b43');
+          } else if (pressed.matchStatus === 'ok') {
+            g.addColorStop(0, '#9be0b5');
+            g.addColorStop(1, '#5fb581');
+          } else {
+            g.addColorStop(0, '#f3d1a2');
+            g.addColorStop(1, '#d39c57');
+          }
+        } else if (guide) {
+          const isR = guide.hand !== 'left';
+          g.addColorStop(0, isR ? '#f1cfa2' : '#9ed4e0');
+          g.addColorStop(1, isR ? '#d6a365' : '#65a6b5');
+        } else {
+          g.addColorStop(0, pal.whiteKeyTop);
+          g.addColorStop(1, pal.whiteKeyBottom);
+        }
+
+        ctx.fillStyle = g;
+        roundRect(ctx, x + 0.6, strikeY + 3, w - 1.2, keyH - 4, 4);
+        ctx.fill();
+
+        ctx.strokeStyle = '#0d121d';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Bright Casio-style LED bar at top of key for BOTH clicked/pressed keys AND held/waiting guide keys!
+        if (pressed || guide) {
+          let ledCol = pal.ledGlow;
+          if (pressed) {
+            ledCol =
+              pressed.matchStatus === 'wrong'
+                ? '#ff5a4f'
+                : pressed.matchStatus === 'ok'
+                ? '#4ade80'
+                : '#ff7043';
+          } else if (guide) {
+            ledCol = guide.waiting || guide.holding ? pal.ledGlow : guide.hand !== 'left' ? '#e59f50' : '#4fa8bb';
+          }
+          ctx.fillStyle = ledCol;
+          roundRect(ctx, x + w * 0.18, strikeY + 8, w * 0.64, 7, 3);
+          ctx.fill();
+        }
+
+        if (wk.midi === 60 && !guide && !pressed) {
+          ctx.fillStyle = 'rgba(180, 128, 66, 0.72)';
+          ctx.beginPath();
+          ctx.arc(x + w * 0.5, height - 28, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const semi = ((wk.midi % 12) + 12) % 12;
+        const showThisLabel =
+          p.keyLabelMode === 'all' ||
+          (p.keyLabelMode === 'c_only' && semi === 0) ||
+          (p.keyLabelMode === 'active' && (guide || pressed)) ||
+          (p.keyLabelMode === 'qwerty' && (MIDI_TO_QWERTY_HINT[wk.midi] || semi === 0));
+
+        if (showThisLabel && w >= 14) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          if (guide && p.showFingers && guide.finger >= 1 && guide.finger <= 5) {
+            ctx.fillStyle = '#1b140a';
+            ctx.font = '500 12px "JetBrains Mono", monospace';
+            ctx.fillText(String(guide.finger), x + w * 0.5, height - 24);
+          }
+          ctx.fillStyle = pressed || guide ? '#18140d' : semi === 0 ? '#1b202b' : '#5f6778';
+          ctx.font = semi === 0 ? '500 11px "Figtree", sans-serif' : '400 10px "Figtree", sans-serif';
+          const lbl =
+            p.keyLabelMode === 'qwerty' && MIDI_TO_QWERTY_HINT[wk.midi]
+              ? MIDI_TO_QWERTY_HINT[wk.midi]
+              : midiToNoteName(wk.midi, p.notation, semi === 0);
+          ctx.fillText(lbl, x + w * 0.5, height - 8);
+        }
+      }
+
+      // Black keys
+      for (const bk of layout.blackKeys) {
+        const x = bk.xUnit * whiteW;
+        const w = bk.widthUnit * whiteW;
+        const pressed = getActivePress(bk.midi);
+        const guide = guideKeyMap.get(bk.midi);
+
+        const bg = ctx.createLinearGradient(0, strikeY + 3, 0, strikeY + 3 + blackH);
+        if (pressed) {
+          if (pressed.matchStatus === 'wrong') {
+            bg.addColorStop(0, '#d8665c');
+            bg.addColorStop(1, '#8c352d');
+          } else if (pressed.matchStatus === 'ok') {
+            bg.addColorStop(0, '#6ed095');
+            bg.addColorStop(1, '#3c8f5e');
+          } else {
+            bg.addColorStop(0, '#e3ae69');
+            bg.addColorStop(1, '#9e6c30');
+          }
+        } else if (guide) {
+          const isR = guide.hand !== 'left';
+          bg.addColorStop(0, isR ? '#d69f5c' : '#589fb0');
+          bg.addColorStop(1, isR ? '#996a31' : '#326c7a');
+        } else {
+          bg.addColorStop(0, pal.blackKeyTop);
+          bg.addColorStop(1, pal.blackKeyBottom);
+        }
+
+        ctx.fillStyle = bg;
+        roundRect(ctx, x, strikeY + 3, w, blackH, 3);
+        ctx.fill();
+
+        ctx.strokeStyle = '#070a10';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(x + 2, strikeY + 5, w - 4, 2);
+
+        // Bright LED bar on pressed OR held/waiting guide black keys
+        if (pressed || guide) {
+          let ledCol = pal.ledGlow;
+          if (pressed) {
+            ledCol =
+              pressed.matchStatus === 'wrong'
+                ? '#ff5a4f'
+                : pressed.matchStatus === 'ok'
+                ? '#4ade80'
+                : '#ff7043';
+          } else if (guide) {
+            ledCol = guide.waiting || guide.holding ? pal.ledGlow : '#f7d5a8';
+          }
+          ctx.fillStyle = ledCol;
+          roundRect(ctx, x + w * 0.16, strikeY + 8, w * 0.68, 6, 2);
+          ctx.fill();
+        }
+
+        if (
+          (guide && p.showFingers && guide.finger >= 1) ||
+          (p.keyLabelMode === 'qwerty' && MIDI_TO_QWERTY_HINT[bk.midi])
+        ) {
+          ctx.fillStyle = '#f3f1eb';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.font = '500 10px "JetBrains Mono", monospace';
+          const txt =
+            guide && p.showFingers && guide.finger >= 1
+              ? String(guide.finger)
+              : MIDI_TO_QWERTY_HINT[bk.midi] || '';
+          ctx.fillText(txt, x + w * 0.5, strikeY + blackH - 6);
+        }
+      }
+
+      ctx.restore();
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isTargetHand]);
+
+  // Accurate, gap-free hit-testing across all 61/88 keys
+  const hitTestMidi = useCallback((clientX, clientY) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width - 0.01, clientX - rect.left));
+    const y = clientY - rect.top;
+    const height = rect.height;
+    const keyH = Math.max(108, Math.min(156, Math.round(height * 0.27)));
+    const strikeY = height - keyH;
+    // Allow 6px generous tolerance right on top of the strike bar
+    if (y < strikeY - 6 || y > height + 4) return null;
+
+    const layout = layoutRef.current;
+    const whiteW = rect.width / layout.whiteCount;
+    const blackH = Math.round(keyH * 0.62);
+
+    // Check black keys first
+    if (y <= strikeY + blackH + 5) {
+      for (const bk of layout.blackKeys) {
+        const bx = bk.xUnit * whiteW;
+        const bw = bk.widthUnit * whiteW;
+        if (x >= bx - 1 && x <= bx + bw + 1) return bk.midi;
+      }
+    }
+    // White key by direct index (impossible to miss on subpixel boundary!)
+    const wIdx = Math.max(0, Math.min(layout.whiteKeys.length - 1, Math.floor(x / whiteW)));
+    return layout.whiteKeys[wIdx]?.midi ?? null;
+  }, []);
+
+  const onPointerDown = (e) => {
+    const midi = hitTestMidi(e.clientX, e.clientY);
+    if (midi === null) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore unsupported pointer capture
+    }
+    engineRef.current.activePointers.set(e.pointerId, midi);
+    handleUserNoteOn(midi, 96, 'pointer');
+  };
+
+  const onPointerMove = (e) => {
+    const prevMidi = engineRef.current.activePointers.get(e.pointerId);
+    if (prevMidi === undefined) return;
+    const midi = hitTestMidi(e.clientX, e.clientY);
+    if (midi !== prevMidi) {
+      handleUserNoteOff(prevMidi, 'pointer');
+      if (midi !== null) {
+        engineRef.current.activePointers.set(e.pointerId, midi);
+        handleUserNoteOn(midi, 92, 'pointer');
+      } else {
+        engineRef.current.activePointers.delete(e.pointerId);
+      }
+    }
+  };
+
+  const releasePointer = (e) => {
+    const prevMidi = engineRef.current.activePointers.get(e.pointerId);
+    if (prevMidi !== undefined) {
+      engineRef.current.activePointers.delete(e.pointerId);
+      handleUserNoteOff(prevMidi, 'pointer');
+    }
+  };
+
+  return (
+    <div className="stage-canvas-wrap" ref={containerRef}>
+      <canvas
+        ref={canvasRef}
+        className="stage-canvas"
+        aria-label="Scena spadających nut i interaktywna klawiatura pianina Casio LK-280"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={releasePointer}
+        onPointerCancel={releasePointer}
+        onLostPointerCapture={releasePointer}
+        onContextMenu={(e) => e.preventDefault()}
+      />
+      {countdown > 0 && isPlaying && (
+        <div className="stage-countdown" role="status" aria-live="polite">
+          {countdown}
+        </div>
+      )}
+    </div>
+  );
+}

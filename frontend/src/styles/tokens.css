@@ -1,0 +1,130 @@
+/* Ribbon (two-in-the-morning colourway) design tokens & app-screen scale */
+:root {
+  color-scheme: dark;
+
+  /* Spacing scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* App-screen fixed type scale (ratio ~1.2) */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem;
+  --text-display: 1.728rem;
+  --text-section: 1.25rem;
+  --text-title: 1.05rem;
+  --text-lead: 1rem;
+
+  /* Ribbon two-in-the-morning OKLCH palette */
+  --color-paper: oklch(13.2% 0.022 258);
+  --color-paper-2: oklch(16.4% 0.022 258);
+  --color-paper-3: oklch(20.4% 0.023 258);
+  --color-paper-well: oklch(10.8% 0.02 258);
+  --color-ink: oklch(93.5% 0.012 85);
+  --color-ink-2: oklch(82% 0.014 85);
+  --color-muted: oklch(72% 0.02 255);
+  --color-rule: oklch(27% 0.022 258);
+  --color-rule-2: oklch(22% 0.02 258);
+
+  /* Accent: warm lit window amber */
+  --color-accent: oklch(82% 0.095 68);
+  --color-accent-hover: oklch(86% 0.1 68);
+  --color-accent-soft: oklch(25% 0.04 68);
+  --color-accent-ink: oklch(20% 0.03 62);
+  --color-focus: oklch(83% 0.14 68);
+
+  /* Semantic & hand separation tokens */
+  --color-hand-right: oklch(82% 0.095 68);
+  --color-hand-left: oklch(74% 0.08 205);
+  --color-hand-left-soft: oklch(23% 0.036 205);
+  --color-error: oklch(72% 0.15 27);
+  --color-error-soft: oklch(22% 0.05 27);
+  --color-success: oklch(76% 0.13 150);
+  --color-success-soft: oklch(22% 0.042 150);
+  --color-led: oklch(68% 0.17 28);
+  --color-backdrop: oklch(6% 0.02 258 / 0.72);
+
+  /* Machined hardware parts */
+  --metal-hi: oklch(44% 0.012 255);
+  --metal-lo: oklch(25% 0.014 255);
+  --edge-light: inset 0 1px 0 oklch(96% 0.01 255 / 0.11);
+  --edge-accent: inset 0 1px 0 oklch(98% 0.02 72 / 0.45);
+  --shadow-part: 0 1px 0 oklch(5% 0.015 258 / 0.55), 0 8px 16px -6px oklch(4% 0.015 258 / 0.55);
+  --shadow-panel: 0 1px 0 oklch(5% 0.015 258 / 0.45), 0 22px 44px -16px oklch(3% 0.015 258 / 0.65);
+
+  /* Canvas stage colors (read by FallingNotesStage via getComputedStyle) */
+  --stage-bg-top: oklch(10.5% 0.022 258);
+  --stage-bg-bottom: oklch(14.2% 0.024 258);
+  --stage-grid-octave: oklch(85% 0.02 255 / 0.12);
+  --stage-grid-black: oklch(6% 0.016 258 / 0.38);
+  --stage-grid-beat: oklch(85% 0.02 255 / 0.055);
+  --stage-grid-bar: oklch(85% 0.02 255 / 0.14);
+  --stage-strike-line: oklch(82% 0.095 68 / 0.72);
+  --note-rh: oklch(81% 0.105 68);
+  --note-rh-edge: oklch(91% 0.07 72);
+  --note-rh-ink: oklch(19% 0.03 62);
+  --note-lh: oklch(73% 0.082 205);
+  --note-lh-edge: oklch(87% 0.06 205);
+  --note-lh-ink: oklch(17% 0.03 215);
+  --note-hit-ok: oklch(76% 0.12 150);
+  --note-hit-err: oklch(68% 0.15 26);
+  --key-led: oklch(66% 0.18 28);
+  --key-white-top: oklch(93% 0.012 85);
+  --key-white-bottom: oklch(86% 0.014 82);
+  --key-black-top: oklch(24% 0.022 258);
+  --key-black-bottom: oklch(14% 0.018 258);
+
+  /* Typography */
+  --font-display: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: "JetBrains Mono", ui-monospace, monospace;
+  --tracking-display: -0.028em;
+  --display-weight: 500;
+
+  /* Radii & rules */
+  --radius-card: 16px;
+  --radius-part: 8px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 380ms;
+
+  /* Layout */
+  --container: 1460px;
+  --gutter: 24px;
+  --gap-columns: 24px;
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
+
+@media (max-width: 48rem) {
+  :root {
+    --gutter: 16px;
+    --gap-columns: 16px;
+  }
+}
