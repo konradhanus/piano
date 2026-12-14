@@ -78,7 +78,7 @@ export default function LibraryView({
         <div className="view-header__text">
           <h1>Biblioteka utworów na pianino</h1>
           <p className="view-header__sub">
-            26 najpopularniejszych melodii i klasyków dopasowanych do 61 klawiszy Casio LK-280, plus Twoje utwory
+            {curatedSongs.length} najpopularniejszych melodii i klasyków dopasowanych do 61 klawiszy Casio LK-280, plus Twoje utwory
             z YouTube i import dowolnych plików MIDI.
           </p>
         </div>
