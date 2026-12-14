@@ -33,7 +33,7 @@ export default function MidiModal({
   const settings = midiState.settings;
 
   const handleTestLeds = async () => {
-    if (testingLed || !midiState.activeOutputId) return;
+    if (testingLed || !midiState.activeOutputId || midiState.activeOutputId === '__none__') return;
     pianoSynth.unlock();
     setTestingLed(true);
     setTestNoteLabel('Testowanie diod…');
@@ -127,7 +127,7 @@ export default function MidiModal({
             type="button"
             className="btn"
             onClick={handleTestLeds}
-            disabled={!midiState.activeOutputId || testingLed}
+            disabled={!midiState.activeOutputId || midiState.activeOutputId === '__none__' || testingLed}
             aria-busy={testingLed}
           >
             <Sparkles size={16} aria-hidden="true" />
@@ -138,7 +138,7 @@ export default function MidiModal({
             type="button"
             className="btn btn--quiet"
             onClick={() => casioMidi.allLightsOff()}
-            disabled={!midiState.activeOutputId}
+            disabled={!midiState.activeOutputId || midiState.activeOutputId === '__none__'}
           >
             <VolumeX size={16} aria-hidden="true" />
             Zgaś diody
@@ -178,17 +178,13 @@ export default function MidiModal({
               className="select"
               value={midiState.activeOutputId}
               onChange={(e) => casioMidi.selectOutput(e.target.value)}
-              disabled={midiState.outputs.length === 0}
             >
-              {midiState.outputs.length === 0 ? (
-                <option value="">Brak wykrytych wyjść</option>
-              ) : (
-                midiState.outputs.map((out) => (
-                  <option key={out.id} value={out.id}>
-                    {out.name}
-                  </option>
-                ))
-              )}
+              <option value="__none__">Wyłączone (tylko odbiór gry z keyboardu)</option>
+              {midiState.outputs.map((out) => (
+                <option key={out.id} value={out.id}>
+                  {out.name}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -261,8 +257,8 @@ export default function MidiModal({
             onChange={(e) => casioMidi.updateSettings({ silentLights: e.target.checked })}
           />
           <span>
-            Ciche diody (CC7=0 na kanałach 3 i 4; jeśli diody na Casio rzadziej świecą, zostaw wyłączone i ścisz
-            pokrętło Volume na klawiaturze)
+            Ciche diody (CC7=0 i CC11=0 na kanałach 3 i 4 — zalecane, aby keyboard zapalał LED bez automatycznego
+            grania dźwięków)
           </span>
         </label>
 

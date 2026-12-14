@@ -5,7 +5,7 @@ Kompletna aplikacja webowa do nauki gry na pianinie od podstaw, stworzona pod kl
 ## Wersja online (GitHub Pages)
 
 Otwórz aplikację bezpośrednio w przeglądarce:
-**https://konradhanus.github.io/Piano/**
+**https://konradhanus.github.io/piano/**
 
 1. Otwórz stronę w **Google Chrome**, **Microsoft Edge** lub **Operze** (przeglądarki z obsługą **Web MIDI API** — połączenie HTTPS na GitHub Pages jest w pełni wspierane).
 2. Podłącz keyboard (np. **Casio LK-280**) kablem USB do komputera i włącz zasilanie klawiatury.

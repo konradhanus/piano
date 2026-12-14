@@ -553,8 +553,11 @@ export default function FallingNotesStage({
             recentlyEndedPitch.add(n.pitch);
           }
 
-          // Keep EVERY active note lit continuously on Casio LK-280 from n.start ALL THE WAY to n.end!
-          const lightThis = p.mode === 'demo' || isTarget;
+          // Light pending target notes on Casio LK-280 (and all notes in Demo mode).
+          // Never re-light an already-hit note in interactive Wait/Rhythm mode so releasing
+          // a key never re-triggers a Note On on the keyboard!
+          const lightThis =
+            p.mode === 'demo' || (isTarget && st.noteState[i] === 0 && p.mode === 'rhythm');
           if (lightThis && st.noteState[i] !== 2) {
             if (st.songTime >= n.start - 0.01 && st.songTime < n.end - 0.015) {
               addLedTarget(n, 3);

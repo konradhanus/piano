@@ -13,15 +13,16 @@
  *  - Supports pulsing physical LEDs when clicking on-screen keys (min 180ms pulse)
  */
 
-const STORAGE_KEY = 'klawisz_casio_midi_settings_v2';
+const STORAGE_KEY = 'klawisz_casio_midi_settings_v3';
+const OUTPUT_DISABLED_ID = '__none__';
 
 export const DEFAULT_MIDI_SETTINGS = {
   preset: 'casio_lk280', // 'casio_lk280' (Ch3/Ch4) | 'channel_1' | 'custom'
   leftChannel: 3,        // 1..16 (Casio LK-280 default Left Hand Navigate Channel)
   rightChannel: 4,       // 1..16 (Casio LK-280 default Right Hand Navigate Channel)
   keyLightingEnabled: true,
-  silentLights: false,   // Off by default for 100% reliable Casio LK-280 LED triggering
-  lightVelocity: 96,     // Strong velocity so LK-280 LEDs light reliably every time
+  silentLights: true,    // ON by default (CC7=0 & CC11=0) so LEDs NEVER play sound automatically
+  lightVelocity: 96,     // Strong velocity so LK-280 LEDs light reliably while CC7=0 keeps them silent
   sendAudioToCasio: false,
   lookaheadMs: 0,
   preferredInputId: '',
@@ -47,7 +48,13 @@ export function saveMidiSettings(settings) {
 }
 
 function isCasioName(name = '') {
-  return /casio|lk-?280|lk-?\d|usb-?midi/i.test(name);
+  return /casio|lk-?280|lk-?\d/i.test(name);
+}
+
+function isSoftwareSynthName(name = '') {
+  return /microsoft gs wavetable|microsoft midi mapper|midi mapper|gs wavetable|apple dls|fluidsynth|timidity/i.test(
+    name
+  );
 }
 
 class CasioMidiController {
@@ -70,6 +77,9 @@ class CasioMidiController {
     this.pulseTimers = new Map();
     // Track currently pressed keys from hardware keyboard
     this.pressedKeys = new Set();
+    // Recent outgoing LED notes for hardware/cable MIDI echo & loopback suppression
+    this.recentSentNotes = new Map(); // pitch -> { ch, vel, sentAt }
+    this.echoBlockedCount = 0;
 
     // Listeners
     this.stateListeners = new Set();
@@ -84,12 +94,13 @@ class CasioMidiController {
   }
 
   _refreshLongLitKeys() {
-    if (!this.activeOutput || !this.settings.keyLightingEnabled || this.litNotes.size === 0) return;
+    // Only refresh silently (CC7=0 & CC11=0) — never audibly re-strike a held key!
+    if (!this.activeOutput || !this.settings.keyLightingEnabled || !this.settings.silentLights || this.litNotes.size === 0) {
+      return;
+    }
     const now = performance.now();
-    const keepAliveMs = this.settings.silentLights ? 10000 : 3400;
-    const vel = this.settings.silentLights
-      ? Math.max(48, Math.min(127, this.settings.lightVelocity || 96))
-      : 48;
+    const keepAliveMs = 10000;
+    const vel = Math.max(48, Math.min(127, this.settings.lightVelocity || 96));
     for (const info of this.litNotes.values()) {
       if (now - info.sentAt >= keepAliveMs) {
         this._sendRaw([0x90 | info.ch, info.p, vel], 0);
@@ -147,7 +158,7 @@ class CasioMidiController {
         isCasio: isCasioName(p.name),
       })),
       activeInputId: this.activeInput?.id || '',
-      activeOutputId: this.activeOutput?.id || '',
+      activeOutputId: this.activeOutput?.id || OUTPUT_DISABLED_ID,
       connectedName,
       isConnected: Boolean(this.activeInput || this.activeOutput),
       isCasio,
@@ -187,18 +198,33 @@ class CasioMidiController {
     this.inputs = Array.from(this.access.inputs.values()).filter((p) => p.state === 'connected');
     this.outputs = Array.from(this.access.outputs.values()).filter((p) => p.state === 'connected');
 
-    const pickPort = (list, preferredId, current) => {
+    const pickInputPort = (list, preferredId, current) => {
       if (current && list.some((p) => p.id === current.id)) return current;
       if (preferredId) {
         const pref = list.find((p) => p.id === preferredId);
         if (pref) return pref;
       }
       const casio = list.find((p) => isCasioName(p.name));
-      return casio || list[0] || null;
+      if (casio) return casio;
+      const hw = list.find((p) => !isSoftwareSynthName(p.name));
+      return hw || list[0] || null;
     };
 
-    const nextIn = pickPort(this.inputs, this.settings.preferredInputId, this.activeInput);
-    const nextOut = pickPort(this.outputs, this.settings.preferredOutputId, this.activeOutput);
+    // Output port: NEVER auto-select Windows Microsoft GS Wavetable Synth or non-Casio sound modules,
+    // otherwise LED commands would make the PC or a regular keyboard play notes out loud by itself.
+    const pickOutputPort = (list, preferredId, current) => {
+      if (preferredId === OUTPUT_DISABLED_ID) return null;
+      if (current && list.some((p) => p.id === current.id)) return current;
+      if (preferredId) {
+        const pref = list.find((p) => p.id === preferredId);
+        if (pref) return pref;
+      }
+      const casio = list.find((p) => isCasioName(p.name) && !isSoftwareSynthName(p.name));
+      return casio || null;
+    };
+
+    const nextIn = pickInputPort(this.inputs, this.settings.preferredInputId, this.activeInput);
+    const nextOut = pickOutputPort(this.outputs, this.settings.preferredOutputId, this.activeOutput);
 
     if (this.activeInput !== nextIn) {
       if (this.activeInput) this.activeInput.onmidimessage = null;
@@ -230,6 +256,11 @@ class CasioMidiController {
 
   selectOutput(id) {
     this.allLightsOff();
+    if (!id || id === OUTPUT_DISABLED_ID) {
+      this.activeOutput = null;
+      this.updateSettings({ preferredOutputId: OUTPUT_DISABLED_ID });
+      return;
+    }
     this.activeOutput = this.outputs.find((p) => p.id === id) || null;
     if (this.activeOutput) {
       this._applyOutputChannelLevels();
@@ -272,14 +303,15 @@ class CasioMidiController {
     if (!this.activeOutput) return;
     const channels = new Set([this._channel0ForHand('left'), this._channel0ForHand('right')]);
     const vol = this.settings.silentLights ? 0 : 100;
-    // When silentLights is enabled, Program 16 (Organ) has infinite sustain on Casio LK-280
-    // so LEDs stay steadily lit until Note Off without acoustic piano decay timeout.
+    const expr = this.settings.silentLights ? 0 : 100;
+    // When silentLights is enabled, Program 16 (Organ) + CC7=0 + CC11=0 keeps Casio LK-280
+    // physical LEDs illuminated steadily while producing ZERO automatic sound.
     const prog = this.settings.silentLights ? 16 : 0;
     try {
       for (const ch of channels) {
         this.activeOutput.send([0xc0 | ch, prog]);
         this.activeOutput.send([0xb0 | ch, 7, vol]);
-        this.activeOutput.send([0xb0 | ch, 11, 100]);
+        this.activeOutput.send([0xb0 | ch, 11, expr]);
       }
       if (this.settings.sendAudioToCasio && !channels.has(0)) {
         this.activeOutput.send([0xc0, 0]);
@@ -293,6 +325,15 @@ class CasioMidiController {
   _sendRaw(bytes, delayMs = 0) {
     if (!this.activeOutput) return;
     try {
+      const status = bytes[0] & 0xf0;
+      const ch0 = bytes[0] & 0x0f;
+      if (status === 0x90 && bytes[2] > 0) {
+        this.recentSentNotes.set(bytes[1], {
+          ch: ch0,
+          vel: bytes[2],
+          sentAt: performance.now() + Math.max(0, delayMs),
+        });
+      }
       if (delayMs > 0 && typeof performance !== 'undefined') {
         this.activeOutput.send(bytes, performance.now() + delayMs);
       } else {
@@ -303,12 +344,45 @@ class CasioMidiController {
     }
   }
 
+  _isLikelyLoopbackEcho(status, ch0, pitch, velocity) {
+    if (!this.activeOutput) return false;
+    // 1. Physical keyboard play is on Ch 1 (ch0 === 0); incoming notes on dedicated LED navigate
+    //    channels (Ch 3 / Ch 4) while we are driving key lighting are hardware/cable MIDI Thru echoes.
+    if (this.settings.keyLightingEnabled && ch0 !== 0) {
+      const leftCh = this._channel0ForHand('left');
+      const rightCh = this._channel0ForHand('right');
+      if (ch0 === leftCh || ch0 === rightCh) {
+        return true;
+      }
+    }
+    // 2. Same-channel loopback guard: reject exact pitch + velocity echo arriving within 75ms of our send
+    const rec = this.recentSentNotes.get(pitch);
+    if (rec) {
+      const delta = performance.now() - rec.sentAt;
+      if (delta >= -10 && delta <= 75) {
+        if (status === 0x90 && velocity > 0 && velocity === rec.vel) {
+          return true;
+        }
+        if ((status === 0x80 || (status === 0x90 && velocity === 0)) && !this.pressedKeys.has(pitch)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   _handleMidiMessage(event) {
     const data = event.data;
     if (!data || data.length < 2) return;
     const status = data[0] & 0xf0;
+    const ch0 = data[0] & 0x0f;
     const d1 = data[1];
     const d2 = data.length > 2 ? data[2] : 0;
+
+    if (this._isLikelyLoopbackEcho(status, ch0, d1, d2)) {
+      this.echoBlockedCount += 1;
+      return;
+    }
 
     if (status === 0x90 && d2 > 0) {
       this.pressedKeys.add(d1);
@@ -334,6 +408,9 @@ class CasioMidiController {
    */
   lightKeyOn(pitch, hand = 'right') {
     if (!this.activeOutput || !this.settings.keyLightingEnabled) return;
+    if (this.litNotes.size === 0 && this.settings.silentLights) {
+      this._applyOutputChannelLevels();
+    }
     const p = Math.max(0, Math.min(127, Math.round(pitch)));
     const ch = this._channel0ForHand(hand);
     const key = `${ch}:${p}`;
@@ -393,6 +470,12 @@ class CasioMidiController {
     if (!this.activeOutput || !this.settings.keyLightingEnabled) {
       if (this.litNotes.size > 0) this.allLightsOff();
       return;
+    }
+
+    // Re-confirm silent CC7=0 & CC11=0 whenever lighting starts from idle so the keyboard
+    // never plays guide notes audibly even if its panel settings were changed mid-session.
+    if (this.litNotes.size === 0 && targets.length > 0 && this.settings.silentLights) {
+      this._applyOutputChannelLevels();
     }
 
     const desired = new Map();

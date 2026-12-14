@@ -4,7 +4,7 @@
  */
 
 const PROGRESS_KEY = 'klawisz_progress_v1';
-const PREFS_KEY = 'klawisz_prefs_v1';
+const PREFS_KEY = 'klawisz_prefs_v2';
 const LOCAL_MIDI_KEY = 'klawisz_local_midis_v1';
 
 const DEFAULT_PROGRESS = {
@@ -17,7 +17,7 @@ const DEFAULT_PREFS = {
   keyLabelMode: 'c_only',   // 'all' | 'c_only' | 'active' | 'qwerty'
   showFingers: true,
   keyRange: '61',           // '61' (Casio LK-280 C2-C7) | '88'
-  accompanyOtherHand: true,
+  accompanyOtherHand: false,
   metronomeOn: false,
   synthMuted: false,
   volume: 0.78,
