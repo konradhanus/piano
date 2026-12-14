@@ -13,6 +13,8 @@
  *  - Supports pulsing physical LEDs when clicking on-screen keys (min 180ms pulse)
  */
 
+import { masteryTracker } from '../utils/masteryTracker.js';
+
 const STORAGE_KEY = 'klawisz_casio_midi_settings_v3';
 const OUTPUT_DISABLED_ID = '__none__';
 
@@ -386,6 +388,7 @@ class CasioMidiController {
 
     if (status === 0x90 && d2 > 0) {
       this.pressedKeys.add(d1);
+      masteryTracker.recordPlayActivity();
       this.noteListeners.forEach((fn) => fn({ type: 'noteon', pitch: d1, velocity: d2, source: 'midi' }));
     } else if (status === 0x80 || (status === 0x90 && d2 === 0)) {
       this.pressedKeys.delete(d1);

@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Timer,
   Sparkles,
+  Star,
 } from 'lucide-react';
 import FallingNotesStage from '../studio/FallingNotesStage.jsx';
 import { formatTime, midiToNoteName } from '../utils/musicTheory.js';
@@ -32,6 +33,8 @@ export default function StudioView({
   onSelectLesson,
   onChangeYouTubePreset,
   onProgressUpdated,
+  isFavorite = false,
+  onToggleFavorite,
 }) {
   const [mode, setMode] = useState('wait'); // 'wait' | 'rhythm' | 'demo'
   const [handMode, setHandMode] = useState(activeLesson?.handMode || 'both');
@@ -175,6 +178,18 @@ export default function StudioView({
     <>
       <div className="studio-header">
         <div className="studio-song-meta">
+          {song?.id && onToggleFavorite && (
+            <button
+              type="button"
+              className={`star-btn ${isFavorite ? 'star-btn--active' : ''}`}
+              onClick={onToggleFavorite}
+              aria-pressed={isFavorite}
+              aria-label={isFavorite ? 'Usuń utwór z ulubionych' : 'Dodaj utwór do ulubionych'}
+              title={isFavorite ? 'W ulubionych (przypięty na górze listy)' : 'Dodaj do ulubionych ★'}
+            >
+              <Star size={17} aria-hidden="true" fill={isFavorite ? 'currentColor' : 'none'} />
+            </button>
+          )}
           <h1 className="studio-song-title">{song?.title || 'Wybierz utwór'}</h1>
           <span className="studio-song-artist">{song?.artist}</span>
           {song?.keySignature && <span className="studio-song-artist">{song.keySignature}</span>}

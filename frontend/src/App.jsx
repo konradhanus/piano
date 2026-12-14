@@ -6,15 +6,20 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Piano, GraduationCap, Library, AudioLines, Usb } from 'lucide-react';
+import { Piano, GraduationCap, Library, AudioLines, Usb, Trophy } from 'lucide-react';
 import { CURATED_SONGS } from './data/songs.js';
 import { ALL_LESSONS } from './data/course.js';
 import { casioMidi } from './midi/casioMidi.js';
 import { pianoSynth } from './audio/pianoSynth.js';
+import { formatMasteryCountdown, masteryTracker } from './utils/masteryTracker.js';
 import {
+  loadCustomCategories,
+  loadFavorites,
   loadLocalMidis,
   loadPrefs,
   loadProgress,
+  saveCustomCategories,
+  saveFavorites,
   saveLocalMidis,
   savePrefs,
 } from './utils/storage.js';
@@ -23,6 +28,7 @@ import CourseView from './views/CourseView.jsx';
 import LibraryView from './views/LibraryView.jsx';
 import YouTubeView from './views/YouTubeView.jsx';
 import MidiModal from './components/MidiModal.jsx';
+import MasteryModal from './components/MasteryModal.jsx';
 
 const TABS = [
   { id: 'studio', hash: '#studio', label: 'Studio gry', Icon: Piano },
@@ -42,6 +48,10 @@ export default function App() {
   const [progress, setProgress] = useState(loadProgress);
   const [midiState, setMidiState] = useState(() => casioMidi.getSnapshot());
   const [midiModalOpen, setMidiModalOpen] = useState(false);
+  const [mastery, setMastery] = useState(() => masteryTracker.getSnapshot());
+  const [masteryModalOpen, setMasteryModalOpen] = useState(false);
+  const [favorites, setFavorites] = useState(loadFavorites);
+  const [customCategories, setCustomCategories] = useState(loadCustomCategories);
 
   // Default starting song: Ode to Joy (familiar, immediate joy for a beginner!)
   const [activeSong, setActiveSong] = useState(() => CURATED_SONGS.find((s) => s.id === 'oda-do-radosci') || CURATED_SONGS[0]);
@@ -83,6 +93,11 @@ export default function App() {
       window.removeEventListener('pointerdown', unlockOnce);
       window.removeEventListener('keydown', unlockOnce);
     };
+  }, []);
+
+  // Subscribe to 10,000-hour Mastery Countdown Tracker
+  useEffect(() => {
+    return masteryTracker.onChange(setMastery);
   }, []);
 
   // Subscribe to Casio Web MIDI state and silently try connecting if browser already granted permission
@@ -208,6 +223,67 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleFavorite = useCallback((songId) => {
+    if (!songId) return;
+    setFavorites((prev) => {
+      const exists = prev.includes(songId);
+      const next = exists ? prev.filter((id) => id !== songId) : [songId, ...prev];
+      saveFavorites(next);
+      return next;
+    });
+  }, []);
+
+  const handleCreateCategory = useCallback(
+    (rawName, initialSongId = null) => {
+      const name = String(rawName || '').trim().slice(0, 36);
+      if (!name) return null;
+      const existing = customCategories.find((c) => c.name.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        if (initialSongId && !existing.songIds.includes(initialSongId)) {
+          const next = customCategories.map((c) =>
+            c.id === existing.id ? { ...c, songIds: [...c.songIds, initialSongId] } : c
+          );
+          saveCustomCategories(next);
+          setCustomCategories(next);
+        }
+        return existing;
+      }
+      const created = {
+        id: `cat_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        songIds: initialSongId ? [initialSongId] : [],
+      };
+      const next = [...customCategories, created];
+      saveCustomCategories(next);
+      setCustomCategories(next);
+      return created;
+    },
+    [customCategories]
+  );
+
+  const handleDeleteCategory = useCallback((catId) => {
+    setCustomCategories((prev) => {
+      const next = prev.filter((c) => c.id !== catId);
+      saveCustomCategories(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleSongInCategory = useCallback((catId, songId) => {
+    setCustomCategories((prev) => {
+      const next = prev.map((c) => {
+        if (c.id !== catId) return c;
+        const has = c.songIds.includes(songId);
+        return {
+          ...c,
+          songIds: has ? c.songIds.filter((id) => id !== songId) : [...c.songIds, songId],
+        };
+      });
+      saveCustomCategories(next);
+      return next;
+    });
+  }, []);
+
   const nextLesson = activeLesson
     ? ALL_LESSONS[ALL_LESSONS.findIndex((l) => l.id === activeLesson.id) + 1] || null
     : null;
@@ -258,22 +334,41 @@ export default function App() {
             ))}
           </nav>
 
-          <button
-            type="button"
-            className={`midi-pill ${midiState.isConnected ? 'midi-pill--connected' : ''}`}
-            onClick={handleOpenMidiModal}
-            aria-label="Ustawienia połączenia USB MIDI Casio LK-280"
-          >
-            <span className="midi-led" aria-hidden="true" />
-            <Usb size={15} aria-hidden="true" />
-            <span className="midi-pill__text">
-              {midiState.isConnected
-                ? midiState.isCasio
-                  ? 'Casio LK-280 połączone'
-                  : midiState.connectedName.slice(0, 22)
-                : 'Podłącz Casio LK-280'}
-            </span>
-          </button>
+          <div className="topbar__actions">
+            <button
+              type="button"
+              className={`mastery-pill ${mastery.isCounting ? 'mastery-pill--active' : ''}`}
+              onClick={() => setMasteryModalOpen(true)}
+              aria-label={`Licznik Mistrzowski 10 000 godzin: pozostało ${formatMasteryCountdown(mastery.remainingSeconds)}`}
+              title="Licznik Mistrzowski 10 000 h — odlicza podczas gry, ile pozostało do zostania Mistrzem Pianina"
+            >
+              <span
+                className={`mastery-dot ${mastery.isCounting ? 'mastery-dot--active' : ''}`}
+                aria-hidden="true"
+              />
+              <Trophy size={14} aria-hidden="true" className="mastery-pill__icon" />
+              <span className="mastery-pill__time mono num">
+                {formatMasteryCountdown(mastery.remainingSeconds)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`midi-pill ${midiState.isConnected ? 'midi-pill--connected' : ''}`}
+              onClick={handleOpenMidiModal}
+              aria-label="Ustawienia połączenia USB MIDI Casio LK-280"
+            >
+              <span className="midi-led" aria-hidden="true" />
+              <Usb size={15} aria-hidden="true" />
+              <span className="midi-pill__text">
+                {midiState.isConnected
+                  ? midiState.isCasio
+                    ? 'Casio LK-280 połączone'
+                    : midiState.connectedName.slice(0, 22)
+                  : 'Podłącz Casio LK-280'}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -294,6 +389,10 @@ export default function App() {
             onSelectLesson={handleStartLesson}
             onChangeYouTubePreset={handleChangeYouTubePreset}
             onProgressUpdated={setProgress}
+            isFavorite={favorites.includes(activeSong?.id)}
+            onToggleFavorite={() => handleToggleFavorite(activeSong?.id)}
+            mastery={mastery}
+            onOpenMasteryModal={() => setMasteryModalOpen(true)}
           />
         )}
 
@@ -316,6 +415,12 @@ export default function App() {
             onAddLocalMidi={handleAddLocalMidi}
             onDeleteCustomSong={handleDeleteCustomSong}
             onGoToYouTube={() => navigateTo('youtube')}
+            favorites={favorites}
+            onToggleFavorite={handleToggleFavorite}
+            customCategories={customCategories}
+            onCreateCategory={handleCreateCategory}
+            onDeleteCategory={handleDeleteCategory}
+            onToggleSongInCategory={handleToggleSongInCategory}
           />
         )}
 
@@ -343,6 +448,12 @@ export default function App() {
           handleUpdatePrefs({ synthMuted: muted });
         }}
         notation={prefs.notation}
+      />
+
+      <MasteryModal
+        open={masteryModalOpen}
+        onClose={() => setMasteryModalOpen(false)}
+        mastery={mastery}
       />
     </div>
   );

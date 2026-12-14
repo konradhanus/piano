@@ -24,6 +24,7 @@ import {
 } from '../utils/musicTheory.js';
 import { casioMidi } from '../midi/casioMidi.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
+import { masteryTracker } from '../utils/masteryTracker.js';
 
 function readStagePalette() {
   const s = getComputedStyle(document.documentElement);
@@ -243,12 +244,14 @@ export default function FallingNotesStage({
   }, [seekVersion, seekTargetSec, isTargetHand]);
 
   useEffect(() => {
+    masteryTracker.setPlaybackState(isPlaying, mode);
     if (!isPlaying) {
       casioMidi.allLightsOff();
       pianoSynth.allNotesOff();
       setCountdown(0);
     }
-  }, [isPlaying]);
+    return () => masteryTracker.setPlaybackState(false, 'wait');
+  }, [isPlaying, mode]);
 
   // Process a user key press (from Casio LK-280 USB MIDI, mouse/touch, or QWERTY)
   const handleUserNoteOn = useCallback(
@@ -259,6 +262,7 @@ export default function FallingNotesStage({
 
       pianoSynth.unlock();
       pianoSynth.noteOn(pitch, velocity);
+      masteryTracker.recordPlayActivity();
 
       // When user clicks on screen or types QWERTY while paused (or free-playing),
       // mirror the press onto the physical Casio LK-280 LED key too!

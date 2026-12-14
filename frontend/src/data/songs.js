@@ -5,9 +5,11 @@
  */
 
 import { buildSong } from './songBuilder.js';
+import { POLISH_CAROLS } from './polishCarols.js';
 
 export const SONG_CATEGORIES = [
   'Wszystkie',
+  'Kolędy polskie',
   'Początkujący',
   'Klasyka',
   'Polskie i Folk',
@@ -337,7 +339,7 @@ export const CURATED_SONGS = [
     id: 'cicha-noc',
     title: 'Cicha Noc (Silent Night)',
     artist: 'Franz Xaver Gruber',
-    category: 'Popularne i Filmowe',
+    category: 'Kolędy polskie',
     difficulty: 2,
     bpm: 78,
     timeSignature: [3, 4],
@@ -1365,4 +1367,7 @@ export const CURATED_SONGS = [
       [['D2', 'A2', 'D3'], 3, [5, 2, 1]],
     ],
   }),
+
+  // 28–37. Najpopularniejsze polskie kolędy
+  ...POLISH_CAROLS,
 ];

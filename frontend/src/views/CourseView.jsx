@@ -9,6 +9,7 @@ import { COURSE_MODULES, ALL_LESSONS } from '../data/course.js';
 import { TRAINER_CHORDS, midiToNoteName } from '../utils/musicTheory.js';
 import { casioMidi } from '../midi/casioMidi.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
+import { masteryTracker } from '../utils/masteryTracker.js';
 
 const SINGLE_TRAINER_NOTES = [
   48, 50, 52, 53, 55, 57, 59, // C3..B3
@@ -105,6 +106,7 @@ export default function CourseView({ progress, notation, onStartLesson }) {
     (pitch, fromHardware = false) => {
       pianoSynth.unlock();
       pianoSynth.noteOn(pitch, 88, 0.7);
+      masteryTracker.recordPlayActivity();
       if (!fromHardware) {
         casioMidi.lightKeyOn(pitch, pitch >= 60 ? 'right' : 'left');
         casioMidi.lightKeyOff(pitch, pitch >= 60 ? 'right' : 'left', 220);
