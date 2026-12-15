@@ -21,6 +21,7 @@ class AcousticPianoSynth {
     this.volume = 0.78;
     this.reverbAmount = 0.24;
     this.sustainDown = false;
+    this.voicePreset = 'acoustic'; // 'acoustic' | 'concert_grand' | 'rhodes' | 'harpsichord' | 'warm_pad' | 'chiptune'
 
     // Active voices: midi -> array of voice handles
     this.activeVoices = new Map();
@@ -112,6 +113,23 @@ class AcousticPianoSynth {
     }
   }
 
+  setVoice(voiceId = 'acoustic') {
+    this.voicePreset = voiceId || 'acoustic';
+    if (this.wetGain && this.ctx) {
+      const wetMap = {
+        acoustic: 0.24,
+        concert_grand: 0.42,
+        rhodes: 0.30,
+        harpsichord: 0.16,
+        warm_pad: 0.52,
+        chiptune: 0.05,
+      };
+      const targetWet = wetMap[this.voicePreset] ?? 0.24;
+      this.reverbAmount = targetWet;
+      this.wetGain.gain.setTargetAtTime(targetWet, this.ctx.currentTime, 0.04);
+    }
+  }
+
   setSustain(down) {
     const wasDown = this.sustainDown;
     this.sustainDown = Boolean(down);
@@ -163,22 +181,79 @@ class AcousticPianoSynth {
       panner.pan.value = (pitchNorm - 0.5) * 0.56;
     }
 
-    // Main envelope
-    const peakGain = 0.24 * Math.pow(velNorm, 1.35) * (1.08 - pitchNorm * 0.25);
-    voiceGain.gain.setValueAtTime(0.0001, now);
-    voiceGain.gain.linearRampToValueAtTime(peakGain, now + 0.006);
-    voiceGain.gain.exponentialRampToValueAtTime(Math.max(0.0008, peakGain * 0.42), now + 0.14);
-    voiceGain.gain.exponentialRampToValueAtTime(0.0004, now + decayTime);
+    // Main envelope & voice architecture tailored to selected unlockable preset
+    const preset = this.voicePreset || 'acoustic';
+    const peakGain =
+      (preset === 'chiptune' ? 0.16 : preset === 'warm_pad' ? 0.20 : 0.24) *
+      Math.pow(velNorm, 1.3) *
+      (1.08 - pitchNorm * 0.25);
 
-    // Multi-harmonic acoustic string oscillators with slight grand-piano detune/inharmonicity
+    const attackTime = preset === 'warm_pad' ? 0.16 : preset === 'harpsichord' ? 0.002 : 0.006;
+    const presetDecay =
+      preset === 'concert_grand'
+        ? decayTime * 1.25
+        : preset === 'harpsichord'
+        ? Math.max(0.45, decayTime * 0.42)
+        : preset === 'chiptune'
+        ? Math.max(0.35, decayTime * 0.38)
+        : preset === 'warm_pad'
+        ? decayTime * 1.35
+        : decayTime;
+
+    voiceGain.gain.setValueAtTime(0.0001, now);
+    voiceGain.gain.linearRampToValueAtTime(peakGain, now + attackTime);
+    voiceGain.gain.exponentialRampToValueAtTime(
+      Math.max(0.0008, peakGain * (preset === 'warm_pad' ? 0.72 : 0.42)),
+      now + Math.max(attackTime + 0.05, 0.14)
+    );
+    voiceGain.gain.exponentialRampToValueAtTime(0.0004, now + presetDecay);
+
+    // Multi-harmonic oscillators per synth voice preset
     const oscs = [];
-    const partials = [
-      { mult: 1.0, detune: -1.2, gain: 0.62, type: 'triangle' },
-      { mult: 1.0, detune: 1.4, gain: 0.34, type: 'sine' },
-      { mult: 2.0006, detune: 0.5, gain: 0.22 * (0.65 + 0.35 * velNorm), type: 'sine' },
-      { mult: 3.0018, detune: -0.6, gain: 0.095 * velNorm, type: 'sine' },
-      { mult: 4.004, detune: 0, gain: 0.042 * velNorm, type: 'sine' },
-    ];
+    const presetPartials = {
+      acoustic: [
+        { mult: 1.0, detune: -1.2, gain: 0.62, type: 'triangle' },
+        { mult: 1.0, detune: 1.4, gain: 0.34, type: 'sine' },
+        { mult: 2.0006, detune: 0.5, gain: 0.22 * (0.65 + 0.35 * velNorm), type: 'sine' },
+        { mult: 3.0018, detune: -0.6, gain: 0.095 * velNorm, type: 'sine' },
+        { mult: 4.004, detune: 0, gain: 0.042 * velNorm, type: 'sine' },
+      ],
+      concert_grand: [
+        { mult: 1.0, detune: -2.0, gain: 0.54, type: 'triangle' },
+        { mult: 1.0, detune: 2.1, gain: 0.46, type: 'sine' },
+        { mult: 2.001, detune: 0.8, gain: 0.28 * (0.6 + 0.4 * velNorm), type: 'sine' },
+        { mult: 3.0025, detune: -1.0, gain: 0.14 * velNorm, type: 'triangle' },
+        { mult: 4.006, detune: 0.4, gain: 0.07 * velNorm, type: 'sine' },
+      ],
+      rhodes: [
+        { mult: 1.0, detune: -0.8, gain: 0.78, type: 'sine' },
+        { mult: 1.0, detune: 3.8, gain: 0.24, type: 'sine' }, // warm electric chorus beat
+        { mult: 2.0, detune: 0, gain: 0.14 * velNorm, type: 'sine' },
+        { mult: 7.0, detune: 0, gain: 0.045 * velNorm, type: 'sine' }, // Rhodes tine bell
+      ],
+      harpsichord: [
+        { mult: 1.0, detune: 0, gain: 0.42, type: 'sawtooth' },
+        { mult: 2.0, detune: 1.5, gain: 0.28, type: 'sawtooth' },
+        { mult: 3.0, detune: -1.2, gain: 0.16, type: 'triangle' },
+      ],
+      warm_pad: [
+        { mult: 1.0, detune: -7.5, gain: 0.45, type: 'sawtooth' },
+        { mult: 1.0, detune: 7.5, gain: 0.45, type: 'triangle' },
+        { mult: 0.5, detune: 0, gain: 0.26, type: 'sine' },
+        { mult: 2.0, detune: 4.0, gain: 0.15, type: 'sine' },
+      ],
+      chiptune: [
+        { mult: 1.0, detune: 0, gain: 0.58, type: 'square' },
+        { mult: 2.0, detune: 2.0, gain: 0.22, type: 'square' },
+      ],
+    };
+    const partials = presetPartials[preset] || presetPartials.acoustic;
+
+    if (preset === 'warm_pad') {
+      filter.frequency.setValueAtTime(Math.min(2800, freq * 3.2), now);
+    } else if (preset === 'harpsichord' || preset === 'chiptune') {
+      filter.frequency.setValueAtTime(Math.min(12000, freq * 8.0), now);
+    }
 
     for (const p of partials) {
       if (freq * p.mult > 15500) continue;
@@ -227,7 +302,7 @@ class AcousticPianoSynth {
     };
 
     // Automatic cleanup after natural string decay
-    const naturalStop = now + decayTime + 0.15;
+    const naturalStop = now + presetDecay + 0.15;
     for (const o of oscs) {
       try {
         o.stop(naturalStop);
@@ -322,6 +397,40 @@ class AcousticPianoSynth {
     g.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.055);
+  }
+
+  /**
+   * Warm harmonic reward chime for PB / S-Rank / Quest / Drop / Tempo Ramp celebrations.
+   * @param {'victory'|'drop'|'ramp'|'quest'} kind
+   */
+  playRewardChime(kind = 'victory') {
+    const ctx = this._ensureContext();
+    if (!ctx || this.muted) return;
+    const now = ctx.currentTime;
+    const seqs = {
+      victory: [60, 64, 67, 71, 74, 76], // Cmaj9 upward sparkle
+      drop: [62, 66, 69, 74, 78],        // Dmaj9 mystery chest chime
+      quest: [60, 67, 72],               // Crisp fifth-octave ding
+      ramp: [64, 67, 72],                // Quick tempo-up cue
+    };
+    const notes = seqs[kind] || seqs.victory;
+    const step = kind === 'victory' ? 0.068 : 0.058;
+
+    notes.forEach((midi, idx) => {
+      const t = now + idx * step;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(midiToFreq(midi), t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.095 * this.volume, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      osc.connect(g);
+      g.connect(this.dryGain || ctx.destination);
+      if (this.wetGain) g.connect(this.wetGain);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    });
   }
 }
 

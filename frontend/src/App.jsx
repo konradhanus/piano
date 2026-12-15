@@ -5,30 +5,48 @@
  * and beginner course progression.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { Piano, GraduationCap, Library, AudioLines, Usb, Trophy } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Piano, GraduationCap, Library, AudioLines, Usb, Trophy, Flame, Snowflake, Gift, Sparkles, X } from 'lucide-react';
 import { CURATED_SONGS } from './data/songs.js';
 import { ALL_LESSONS } from './data/course.js';
 import { casioMidi } from './midi/casioMidi.js';
 import { pianoSynth } from './audio/pianoSynth.js';
 import { formatMasteryCountdown, masteryTracker } from './utils/masteryTracker.js';
 import {
+  getTodayKey,
+  loadBanditState,
   loadCustomCategories,
   loadFavorites,
+  loadFsrsCards,
+  loadGlickoState,
   loadLocalMidis,
   loadPrefs,
   loadProgress,
+  loadQuestsState,
+  loadRewards,
+  saveBanditState,
   saveCustomCategories,
   saveFavorites,
+  saveGlickoState,
   saveLocalMidis,
   savePrefs,
+  saveQuestsState,
+  saveRewards,
 } from './utils/storage.js';
+import { applyQuestProgress } from './retention/questEngine.js';
+import { rollMysteryDrop } from './retention/rewardEngine.js';
+import { launchConfetti } from './retention/rhythmScoring.js';
+import {
+  recordBanditFeedback,
+  selectRecoveringBanditTrigger,
+} from './retention/recommenderBandit.js';
 import StudioView from './views/StudioView.jsx';
 import CourseView from './views/CourseView.jsx';
 import LibraryView from './views/LibraryView.jsx';
 import YouTubeView from './views/YouTubeView.jsx';
 import MidiModal from './components/MidiModal.jsx';
 import MasteryModal from './components/MasteryModal.jsx';
+import RewardsModal from './components/RewardsModal.jsx';
 
 const TABS = [
   { id: 'studio', hash: '#studio', label: 'Studio gry', Icon: Piano },
@@ -46,6 +64,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState(readTabFromHash);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [progress, setProgress] = useState(loadProgress);
+  const [fsrsCards, setFsrsCards] = useState(loadFsrsCards);
+  const [glicko, setGlicko] = useState(loadGlickoState);
+  const [rewards, setRewards] = useState(loadRewards);
+  const [questsState, setQuestsState] = useState(loadQuestsState);
+  const questsStateRef = useRef(questsState);
+  questsStateRef.current = questsState;
+  const [banditState, setBanditState] = useState(loadBanditState);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [rewardsModalOpen, setRewardsModalOpen] = useState(false);
   const [midiState, setMidiState] = useState(() => casioMidi.getSnapshot());
   const [midiModalOpen, setMidiModalOpen] = useState(false);
   const [mastery, setMastery] = useState(() => masteryTracker.getSnapshot());
@@ -82,6 +109,7 @@ export default function App() {
   useEffect(() => {
     pianoSynth.setMuted(Boolean(prefs.synthMuted));
     pianoSynth.setVolume(prefs.volume ?? 0.78);
+    pianoSynth.setVoice(prefs.synthVoice || 'acoustic');
     const unlockOnce = () => {
       pianoSynth.unlock();
       window.removeEventListener('pointerdown', unlockOnce);
@@ -156,9 +184,62 @@ export default function App() {
     setPrefs((prev) => {
       const next = { ...prev, ...partial };
       savePrefs(next);
+      if (partial.synthVoice) pianoSynth.setVoice(partial.synthVoice);
       return next;
     });
   }, []);
+
+  const handleRewardsUpdated = useCallback((nextRewards) => {
+    setRewards(nextRewards);
+    saveRewards(nextRewards);
+  }, []);
+
+  const handleGlickoUpdated = useCallback((nextGlicko) => {
+    setGlicko(nextGlicko);
+    saveGlickoState(nextGlicko);
+  }, []);
+
+  const handleQuestEvent = useCallback((delta) => {
+    const todayKey = getTodayKey();
+    const res = applyQuestProgress(questsStateRef.current, todayKey, delta);
+    questsStateRef.current = res.state;
+    setQuestsState(res.state);
+    saveQuestsState(res.state);
+
+    if (res.newlyCompleted.length > 0 && !res.allThreeJustFinished) {
+      pianoSynth.playRewardChime('quest');
+    }
+
+    if (res.allThreeJustFinished) {
+      setRewards((prevRew) => {
+        const guaranteed = rollMysteryDrop(prevRew, {
+          todayKey,
+          guaranteed: true,
+          currentFreezes: masteryTracker.streakFreezes,
+        });
+        if (guaranteed.dropped && guaranteed.item?.kind === 'freeze') {
+          masteryTracker.grantStreakFreeze(1);
+        }
+        saveRewards(guaranteed.state);
+        return guaranteed.state;
+      });
+      launchConfetti({ count: 120 });
+      pianoSynth.playRewardChime('drop');
+      casioMidi.playVictoryLedWave('victory');
+    }
+  }, []);
+
+  // Sync active playing time & daily micro-goal into Daily Quests every 10s bucket
+  const todayTenSecBucket = Math.floor((mastery.todaySeconds || 0) / 10);
+  const todayGoalMetFlag = Boolean(mastery.habit?.todayGoalMet);
+  useEffect(() => {
+    if (todayTenSecBucket > 0 || todayGoalMetFlag) {
+      handleQuestEvent({
+        todaySeconds: Math.floor(mastery.todaySeconds || 0),
+        dailyGoalMet: todayGoalMetFlag,
+      });
+    }
+  }, [todayTenSecBucket, todayGoalMetFlag, handleQuestEvent]);
 
   const handleSelectSong = useCallback(
     (song) => {
@@ -284,6 +365,79 @@ export default function App() {
     });
   }, []);
 
+  const allAvailableSongs = useMemo(
+    () => [...customSongs, ...localMidis, ...CURATED_SONGS],
+    [customSongs, localMidis]
+  );
+
+  // Select contextual Sleeping, Recovering Bandit re-engagement prompt once per session
+  const smartTrigger = useMemo(
+    () =>
+      selectRecoveringBanditTrigger(banditState, {
+        songs: allAvailableSongs,
+        progress,
+        fsrsCards,
+        mastery,
+        questsState,
+        glicko,
+      }),
+    // Re-evaluate only when major context changes, not on every 1s clock tick
+    [banditState, allAvailableSongs, progress, fsrsCards, mastery.habit?.todayGoalMet, mastery.habit?.currentStreak, questsState, glicko]
+  );
+
+  const handleBanditAction = useCallback(
+    (trigger) => {
+      if (!trigger) return;
+      const next = recordBanditFeedback(banditState, trigger.armId, 'clicked');
+      setBanditState(next);
+      saveBanditState(next);
+      setBannerDismissed(true);
+      if (trigger.action?.type === 'play_song' && trigger.action.song) {
+        handleSelectSong(trigger.action.song);
+      } else if (trigger.action?.type === 'course') {
+        navigateTo('kurs');
+      } else {
+        navigateTo('studio');
+      }
+    },
+    [banditState, handleSelectSong, navigateTo]
+  );
+
+  const handleBanditDismiss = useCallback(
+    (trigger) => {
+      if (trigger) {
+        const next = recordBanditFeedback(banditState, trigger.armId, 'dismissed');
+        setBanditState(next);
+        saveBanditState(next);
+      }
+      setBannerDismissed(true);
+    },
+    [banditState]
+  );
+
+  const handleToggleBrowserReminders = useCallback(async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (banditState.notificationsEnabled) {
+      const next = { ...banditState, notificationsEnabled: false };
+      setBanditState(next);
+      saveBanditState(next);
+      return;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        const next = { ...banditState, notificationsEnabled: true };
+        setBanditState(next);
+        saveBanditState(next);
+        new Notification('Klawisz — Przypomnienia aktywne', {
+          body: smartTrigger?.text || 'Codzienne 5 minut gry buduje trwałą pamięć mięśniową!',
+        });
+      }
+    } catch {
+      // ignore unsupported notification contexts
+    }
+  }, [banditState, smartTrigger]);
+
   const nextLesson = activeLesson
     ? ALL_LESSONS[ALL_LESSONS.findIndex((l) => l.id === activeLesson.id) + 1] || null
     : null;
@@ -337,6 +491,52 @@ export default function App() {
           <div className="topbar__actions">
             <button
               type="button"
+              className={`streak-pill ${
+                mastery.habit?.todayGoalMet
+                  ? 'streak-pill--done'
+                  : mastery.habit?.streakAtRisk
+                  ? 'streak-pill--risk'
+                  : ''
+              }`}
+              onClick={() => setMasteryModalOpen(true)}
+              aria-label={`Seria ${mastery.habit?.currentStreak || 0} dni, cel dzienny ${mastery.habit?.dailyGoalPct || 0}%`}
+              title={`Seria: ${mastery.habit?.currentStreak || 0} dni · Siła nawyku EMA: ${mastery.habit?.habitStrength || 0}% · Cel dzienny: ${mastery.habit?.dailyGoalPct || 0}% · Zamrożenia: ${mastery.habit?.streakFreezes ?? 1}`}
+            >
+              <span className="goal-ring" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20">
+                  <circle className="goal-ring__bg" cx="12" cy="12" r="9.5" />
+                  <circle
+                    className="goal-ring__fill"
+                    cx="12"
+                    cy="12"
+                    r="9.5"
+                    strokeDasharray="59.69"
+                    strokeDashoffset={59.69 * (1 - (mastery.habit?.dailyGoalPct || 0) / 100)}
+                  />
+                </svg>
+                <Flame size={11} className="goal-ring__icon" />
+              </span>
+              <span className="streak-pill__val mono num">{mastery.habit?.currentStreak || 0}</span>
+              {(mastery.habit?.streakFreezes || 0) > 0 && (
+                <span className="streak-pill__freeze mono num" title="Dostępne Zamrożenia Serii">
+                  <Snowflake size={11} aria-hidden="true" />
+                  {mastery.habit.streakFreezes}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn--sm btn--quiet btn--icon"
+              onClick={() => setRewardsModalOpen(true)}
+              aria-label="Kolekcja brzmień, motywów i dropów PRD"
+              title={`Kolekcja i Dropy PRD (${(rewards?.unlockedVoices?.length || 1) + (rewards?.unlockedThemes?.length || 1)}/11)`}
+            >
+              <Gift size={16} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+            </button>
+
+            <button
+              type="button"
               className={`mastery-pill ${mastery.isCounting ? 'mastery-pill--active' : ''}`}
               onClick={() => setMasteryModalOpen(true)}
               aria-label={`Licznik Mistrzowski 10 000 godzin: pozostało ${formatMasteryCountdown(mastery.remainingSeconds)}`}
@@ -376,6 +576,36 @@ export default function App() {
         id="main"
         className={`main-content ${activeTab === 'studio' ? 'main-content--studio' : ''}`}
       >
+        {!bannerDismissed && smartTrigger && (
+          <div className="bandit-banner" role="region" aria-label="Inteligentna sugestia ćwiczenia">
+            <div className="bandit-banner__body">
+              <span className="bandit-tag">
+                <Sparkles size={11} aria-hidden="true" />
+                {smartTrigger.tag}
+              </span>
+              <span className="bandit-banner__text">{smartTrigger.text}</span>
+            </div>
+            <div className="bandit-banner__actions">
+              <button
+                type="button"
+                className="btn btn--sm btn--primary"
+                onClick={() => handleBanditAction(smartTrigger)}
+              >
+                {smartTrigger.ctaLabel}
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm btn--quiet btn--icon"
+                onClick={() => handleBanditDismiss(smartTrigger)}
+                aria-label="Zamknij podpowiedź"
+                title="Zamknij (algorytm Recovering Bandit da temu komunikatowi odpocząć)"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'studio' && (
           <StudioView
             song={activeSong}
@@ -386,9 +616,21 @@ export default function App() {
             midiState={midiState}
             onOpenMidiModal={handleOpenMidiModal}
             onOpenLibrary={() => navigateTo('utwory')}
+            onSelectSong={handleSelectSong}
+            allSongs={allAvailableSongs}
+            glickoRating={glicko?.rating || 1200}
+            favorites={favorites}
             onSelectLesson={handleStartLesson}
             onChangeYouTubePreset={handleChangeYouTubePreset}
             onProgressUpdated={setProgress}
+            progress={progress}
+            fsrsCards={fsrsCards}
+            onFsrsUpdated={setFsrsCards}
+            rewards={rewards}
+            onRewardsUpdated={handleRewardsUpdated}
+            onOpenRewardsModal={() => setRewardsModalOpen(true)}
+            questsState={questsState}
+            onQuestEvent={handleQuestEvent}
             isFavorite={favorites.includes(activeSong?.id)}
             onToggleFavorite={() => handleToggleFavorite(activeSong?.id)}
             mastery={mastery}
@@ -399,6 +641,11 @@ export default function App() {
         {activeTab === 'kurs' && (
           <CourseView
             progress={progress}
+            fsrsCards={fsrsCards}
+            onFsrsUpdated={setFsrsCards}
+            glicko={glicko}
+            onGlickoUpdated={handleGlickoUpdated}
+            onQuestEvent={handleQuestEvent}
             notation={prefs.notation}
             onStartLesson={handleStartLesson}
           />
@@ -411,6 +658,8 @@ export default function App() {
             localMidis={localMidis}
             loadingCustom={loadingCustom}
             progress={progress}
+            fsrsCards={fsrsCards}
+            glickoRating={glicko?.rating || 1200}
             onSelectSong={handleSelectSong}
             onAddLocalMidi={handleAddLocalMidi}
             onDeleteCustomSong={handleDeleteCustomSong}
@@ -454,6 +703,19 @@ export default function App() {
         open={masteryModalOpen}
         onClose={() => setMasteryModalOpen(false)}
         mastery={mastery}
+        questsState={questsState}
+        notificationsEnabled={Boolean(banditState?.notificationsEnabled)}
+        onToggleNotifications={handleToggleBrowserReminders}
+      />
+
+      <RewardsModal
+        open={rewardsModalOpen}
+        onClose={() => setRewardsModalOpen(false)}
+        rewards={rewards}
+        activeVoice={prefs.synthVoice || 'acoustic'}
+        activeTheme={prefs.stageTheme || 'ribbon'}
+        onSelectVoice={(voiceId) => handleUpdatePrefs({ synthVoice: voiceId })}
+        onSelectTheme={(themeId) => handleUpdatePrefs({ stageTheme: themeId })}
       />
     </div>
   );

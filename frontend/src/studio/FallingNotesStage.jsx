@@ -25,8 +25,12 @@ import {
 import { casioMidi } from '../midi/casioMidi.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { masteryTracker } from '../utils/masteryTracker.js';
+import { computeScoreV2, getFeverState, judgeTimingOffset } from '../retention/rhythmScoring.js';
+import { getStageThemePalette } from '../retention/rewardEngine.js';
 
-function readStagePalette() {
+function readStagePalette(themeId) {
+  const override = getStageThemePalette(themeId);
+  if (override) return override;
   const s = getComputedStyle(document.documentElement);
   const v = (name, fallback) => (s.getPropertyValue(name) || '').trim() || fallback;
   return {
@@ -78,12 +82,15 @@ export default function FallingNotesStage({
   keyLabelMode, // 'all' | 'c_only' | 'active' | 'qwerty'
   showFingers,
   keyRange, // '61' | '88'
+  stageTheme = 'ribbon',
   loopRange, // { a: number|null, b: number|null }
   seekVersion,
   seekTargetSec,
   onTimeUpdate,
   onStatsUpdate,
   onSongComplete,
+  onLoopPassComplete,
+  onMistakesUpdate,
   onWaitPromptChange,
   onStopRequest,
 }) {
@@ -117,6 +124,10 @@ export default function FallingNotesStage({
     waitingNow: false,
     lastBeatIndex: -999,
     particles: [],
+    sparks: [],
+    floatingLabels: [],
+    mistakeEvents: [],
+    loopPassStats: { hits: 0, missed: 0, wrong: 0 },
     stats: {
       hits: 0,
       perfect: 0,
@@ -126,6 +137,13 @@ export default function FallingNotesStage({
       streak: 0,
       maxStreak: 0,
       totalTarget: 0,
+      score: 0,
+      weightedHitSum: 0,
+      comboWeightSum: 0,
+      feverBonus: 0,
+      feverTier: 0,
+      feverLabel: '',
+      multiplier: 1,
     },
     completedFired: false,
     lastFrameTs: 0,
@@ -145,10 +163,13 @@ export default function FallingNotesStage({
     notation,
     keyLabelMode,
     showFingers,
+    stageTheme,
     loopRange,
     onTimeUpdate,
     onStatsUpdate,
     onSongComplete,
+    onLoopPassComplete,
+    onMistakesUpdate,
     onWaitPromptChange,
     onStopRequest,
   };
@@ -181,6 +202,10 @@ export default function FallingNotesStage({
     st.waitingNow = false;
     st.lastBeatIndex = -999;
     st.particles = [];
+    st.sparks = [];
+    st.floatingLabels = [];
+    st.mistakeEvents = [];
+    st.loopPassStats = { hits: 0, missed: 0, wrong: 0 };
     st.completedFired = false;
     st.lastWaitKeyStr = '';
 
@@ -194,12 +219,20 @@ export default function FallingNotesStage({
       streak: 0,
       maxStreak: 0,
       totalTarget,
+      score: 0,
+      weightedHitSum: 0,
+      comboWeightSum: 0,
+      feverBonus: 0,
+      feverTier: 0,
+      feverLabel: '',
+      multiplier: 1,
     };
 
     casioMidi.allLightsOff();
     pianoSynth.allNotesOff();
     propsRef.current.onTimeUpdate?.(0, st.duration);
     propsRef.current.onStatsUpdate?.({ ...st.stats });
+    propsRef.current.onMistakesUpdate?.([]);
     propsRef.current.onWaitPromptChange?.(null);
   }, [song, isTargetHand]);
 
@@ -235,8 +268,20 @@ export default function FallingNotesStage({
         streak: 0,
         maxStreak: 0,
         totalTarget: st.notes.filter((n) => isTargetHand(n.hand, propsRef.current.handMode)).length,
+        score: 0,
+        weightedHitSum: 0,
+        comboWeightSum: 0,
+        feverBonus: 0,
+        feverTier: 0,
+        feverLabel: '',
+        multiplier: 1,
       };
+      st.sparks = [];
+      st.floatingLabels = [];
+      st.mistakeEvents = [];
+      st.loopPassStats = { hits: 0, missed: 0, wrong: 0 };
       propsRef.current.onStatsUpdate?.({ ...st.stats });
+      propsRef.current.onMistakesUpdate?.([]);
     }
     casioMidi.allLightsOff();
     pianoSynth.allNotesOff();
@@ -296,12 +341,31 @@ export default function FallingNotesStage({
 
         if (matchIdx !== -1) {
           st.noteState[matchIdx] = 1;
+          const judged = judgeTimingOffset(0, 'wait');
           st.stats.hits += 1;
           st.stats.perfect += 1;
+          st.loopPassStats.hits += 1;
           st.stats.streak += 1;
           st.stats.maxStreak = Math.max(st.stats.maxStreak, st.stats.streak);
+          const fever = getFeverState(st.stats.streak);
+          st.stats.weightedHitSum += judged.weight;
+          st.stats.comboWeightSum += st.stats.streak;
+          if (fever.multiplier > 1) st.stats.feverBonus += 60 * fever.multiplier;
+          st.stats.feverTier = fever.tier;
+          st.stats.feverLabel = fever.label;
+          st.stats.multiplier = fever.multiplier;
+          st.stats.score = computeScoreV2({ ...st.stats, tempoScale: p.tempoScale }).score;
+
+          masteryTracker.recordNoteHit(1);
           matchStatus = 'ok';
-          st.particles.push({ pitch, color: 'ok', born: now });
+          st.particles.push({ pitch, color: fever.tier >= 2 ? 'fever' : 'ok', born: now });
+          st.floatingLabels.push({ pitch, text: judged.label, color: fever.tier >= 2 ? fever.accent : judged.color, born: now });
+          const sparkCount = fever.tier >= 2 ? 9 : fever.tier === 1 ? 6 : 3;
+          for (let k = 0; k < sparkCount; k++) {
+            const ang = -Math.PI * (0.15 + Math.random() * 0.7);
+            const spd = 1.4 + Math.random() * (fever.tier >= 2 ? 3.8 : 2.2);
+            st.sparks.push({ pitch, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: fever.tier >= 2 ? fever.accent : judged.color, born: now });
+          }
 
           if (st.waitClusterIndices.length > 0) {
             const remaining = st.waitClusterIndices.filter((idx) => st.noteState[idx] === 0);
@@ -313,41 +377,79 @@ export default function FallingNotesStage({
           p.onStatsUpdate?.({ ...st.stats });
         } else if (st.waitClusterIndices.length > 0) {
           st.stats.wrong += 1;
+          st.loopPassStats.wrong += 1;
+          st.mistakeEvents.push({ time: Math.max(0, st.songTime), pitch, kind: 'wrong', weight: 1.0 });
+          p.onMistakesUpdate?.([...st.mistakeEvents]);
           st.stats.streak = 0;
+          st.stats.feverTier = 0;
+          st.stats.feverLabel = '';
+          st.stats.multiplier = 1;
+          st.stats.score = computeScoreV2({ ...st.stats, tempoScale: p.tempoScale }).score;
           matchStatus = 'wrong';
           st.particles.push({ pitch, color: 'err', born: now });
+          st.floatingLabels.push({ pitch, text: 'POMYŁKA', color: '#df766c', born: now });
           p.onStatsUpdate?.({ ...st.stats });
         } else {
           st.particles.push({ pitch, color: 'free', born: now });
         }
       } else if (p.isPlaying && p.mode === 'rhythm') {
         let bestIdx = -1;
-        let bestDelta = 0.28;
+        let bestDelta = 0.29;
+        let signedDelta = 0;
         for (let i = 0; i < st.notes.length; i++) {
           if (st.noteState[i] !== 0) continue;
           const n = st.notes[i];
           if (n.pitch !== pitch || !isTargetHand(n.hand, p.handMode)) continue;
-          const d = Math.abs(n.start - st.songTime);
+          const rawDelta = st.songTime - n.start;
+          const d = Math.abs(rawDelta);
           if (d < bestDelta) {
             bestDelta = d;
+            signedDelta = rawDelta;
             bestIdx = i;
           }
         }
         if (bestIdx !== -1) {
           st.noteState[bestIdx] = 1;
+          const judged = judgeTimingOffset(signedDelta, 'rhythm');
           st.stats.hits += 1;
-          if (bestDelta <= 0.11) st.stats.perfect += 1;
+          st.loopPassStats.hits += 1;
+          if (judged.tier === 'marvelous' || judged.tier === 'perfect') st.stats.perfect += 1;
           else st.stats.good += 1;
           st.stats.streak += 1;
           st.stats.maxStreak = Math.max(st.stats.maxStreak, st.stats.streak);
+          const fever = getFeverState(st.stats.streak);
+          st.stats.weightedHitSum += judged.weight;
+          st.stats.comboWeightSum += st.stats.streak;
+          if (fever.multiplier > 1) st.stats.feverBonus += 80 * fever.multiplier;
+          st.stats.feverTier = fever.tier;
+          st.stats.feverLabel = fever.label;
+          st.stats.multiplier = fever.multiplier;
+          st.stats.score = computeScoreV2({ ...st.stats, tempoScale: p.tempoScale }).score;
+
+          masteryTracker.recordNoteHit(1);
           matchStatus = 'ok';
-          st.particles.push({ pitch, color: 'ok', born: now });
+          st.particles.push({ pitch, color: fever.tier >= 2 ? 'fever' : 'ok', born: now });
+          st.floatingLabels.push({ pitch, text: judged.label, color: fever.tier >= 2 ? fever.accent : judged.color, born: now });
+          const sparkCount = fever.tier >= 2 ? 10 : fever.tier === 1 ? 6 : 4;
+          for (let k = 0; k < sparkCount; k++) {
+            const ang = -Math.PI * (0.12 + Math.random() * 0.76);
+            const spd = 1.5 + Math.random() * (fever.tier >= 2 ? 4.0 : 2.4);
+            st.sparks.push({ pitch, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: fever.tier >= 2 ? fever.accent : judged.color, born: now });
+          }
           p.onStatsUpdate?.({ ...st.stats });
         } else {
           st.stats.wrong += 1;
+          st.loopPassStats.wrong += 1;
+          st.mistakeEvents.push({ time: Math.max(0, st.songTime), pitch, kind: 'wrong', weight: 1.0 });
+          p.onMistakesUpdate?.([...st.mistakeEvents]);
           st.stats.streak = 0;
+          st.stats.feverTier = 0;
+          st.stats.feverLabel = '';
+          st.stats.multiplier = 1;
+          st.stats.score = computeScoreV2({ ...st.stats, tempoScale: p.tempoScale }).score;
           matchStatus = 'wrong';
           st.particles.push({ pitch, color: 'err', born: now });
+          st.floatingLabels.push({ pitch, text: 'POMYŁKA', color: '#df766c', born: now });
           p.onStatsUpdate?.({ ...st.stats });
         }
       } else {
@@ -498,6 +600,11 @@ export default function FallingNotesStage({
         }
 
         if (hasLoop && st.songTime >= loopB) {
+          const passSummary = { ...st.loopPassStats };
+          st.loopPassStats = { hits: 0, missed: 0, wrong: 0 };
+          if (p.mode !== 'demo') {
+            p.onLoopPassComplete?.(passSummary);
+          }
           st.songTime = loopA;
           st.waitClusterIndices = [];
           st.waitingNow = false;
@@ -545,10 +652,18 @@ export default function FallingNotesStage({
             setTimeout(() => casioMidi.sendAudioNote(n.pitch, 0, false), scaledDur * 1000);
           }
 
-          if (p.mode === 'rhythm' && isTarget && st.noteState[i] === 0 && st.songTime > n.start + 0.28) {
+          if (p.mode === 'rhythm' && isTarget && st.noteState[i] === 0 && st.songTime > n.start + 0.29) {
             st.noteState[i] = 2;
             st.stats.missed += 1;
+            st.loopPassStats.missed += 1;
+            st.mistakeEvents.push({ time: n.start, pitch: n.pitch, kind: 'missed', weight: 1.2 });
+            p.onMistakesUpdate?.([...st.mistakeEvents]);
             st.stats.streak = 0;
+            st.stats.feverTier = 0;
+            st.stats.feverLabel = '';
+            st.stats.multiplier = 1;
+            st.stats.score = computeScoreV2({ ...st.stats, tempoScale: p.tempoScale }).score;
+            st.floatingLabels.push({ pitch: n.pitch, text: 'PUDŁO', color: '#df766c', born: nowTs });
             p.onStatsUpdate?.({ ...st.stats });
           }
 
@@ -613,7 +728,7 @@ export default function FallingNotesStage({
         if (!hasLoop && !st.completedFired && st.songTime > st.duration + 0.65) {
           st.completedFired = true;
           casioMidi.allLightsOff();
-          p.onSongComplete?.({ ...st.stats });
+          p.onSongComplete?.({ ...st.stats, mistakeEvents: [...st.mistakeEvents] });
         }
 
         if (nowTs - st.lastUiSyncTs > 66) {
@@ -640,7 +755,7 @@ export default function FallingNotesStage({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      const pal = readStagePalette();
+      const pal = readStagePalette(p.stageTheme);
       const layout = layoutRef.current;
       const whiteW = width / layout.whiteCount;
       const keyH = Math.max(108, Math.min(156, Math.round(height * 0.27)));
@@ -804,26 +919,108 @@ export default function FallingNotesStage({
 
       ctx.restore();
 
-      // E. Hit-ripple pulse markers on strike line
+      // E. Hit-ripple pulse markers, Fever glow, multi-sparks & floating timing labels
+      if (st.stats.feverTier >= 2 && p.isPlaying) {
+        const pulse = 0.55 + 0.45 * Math.sin(nowTs * 0.007);
+        const alpha = (st.stats.feverTier >= 3 ? 0.22 : 0.13) * pulse;
+        const glowGrad = ctx.createLinearGradient(0, strikeY - 120, 0, strikeY);
+        glowGrad.addColorStop(0, 'rgba(255, 209, 102, 0)');
+        glowGrad.addColorStop(1, `rgba(255, 209, 102, ${alpha.toFixed(3)})`);
+        ctx.fillStyle = glowGrad;
+        ctx.fillRect(0, strikeY - 120, width, 120);
+      }
+
       const aliveParticles = [];
       for (const pt of st.particles) {
-        const age = (nowTs - pt.born) / 320;
+        const age = (nowTs - pt.born) / 340;
         if (age >= 1) continue;
         aliveParticles.push(pt);
         const kg = layout.byMidi.get(pt.pitch);
         if (!kg) continue;
         const cx = (kg.xUnit + kg.widthUnit * 0.5) * whiteW;
-        const r = 6 + age * 18;
+        const r = 6 + age * (pt.color === 'fever' ? 28 : 18);
         ctx.save();
-        ctx.globalAlpha = (1 - age) * 0.78;
-        ctx.strokeStyle = pt.color === 'ok' ? pal.hitOk : pt.color === 'err' ? pal.hitErr : pal.rhFill;
-        ctx.lineWidth = 2;
+        ctx.globalAlpha = (1 - age) * 0.82;
+        ctx.strokeStyle =
+          pt.color === 'fever'
+            ? '#ffd166'
+            : pt.color === 'ok'
+            ? pal.hitOk
+            : pt.color === 'err'
+            ? pal.hitErr
+            : pal.rhFill;
+        ctx.lineWidth = pt.color === 'fever' ? 2.6 : 2;
         ctx.beginPath();
         ctx.arc(cx, strikeY, r, Math.PI, 0);
         ctx.stroke();
         ctx.restore();
       }
       st.particles = aliveParticles;
+
+      const aliveSparks = [];
+      for (const sp of st.sparks) {
+        const age = (nowTs - sp.born) / 460;
+        if (age >= 1) continue;
+        aliveSparks.push(sp);
+        const kg = layout.byMidi.get(sp.pitch);
+        if (!kg) continue;
+        const baseX = (kg.xUnit + kg.widthUnit * 0.5) * whiteW;
+        const t = age * 28;
+        const sx = baseX + sp.vx * t;
+        const sy = strikeY + sp.vy * t + 0.08 * t * t;
+        ctx.save();
+        ctx.globalAlpha = (1 - age) * 0.9;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1.2, (1 - age) * 3.2), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      st.sparks = aliveSparks;
+
+      const aliveLabels = [];
+      for (const lb of st.floatingLabels) {
+        const age = (nowTs - lb.born) / 620;
+        if (age >= 1) continue;
+        aliveLabels.push(lb);
+        const kg = layout.byMidi.get(lb.pitch);
+        if (!kg) continue;
+        const cx = Math.max(36, Math.min(width - 36, (kg.xUnit + kg.widthUnit * 0.5) * whiteW));
+        const ly = strikeY - 16 - age * 36;
+        ctx.save();
+        ctx.globalAlpha = age < 0.2 ? age / 0.2 : Math.max(0, 1 - (age - 0.2) / 0.8);
+        ctx.font = '600 11px "Instrument Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(10, 14, 24, 0.72)';
+        ctx.fillText(lb.text, cx + 1, ly + 1);
+        ctx.fillStyle = lb.color;
+        ctx.fillText(lb.text, cx, ly);
+        ctx.restore();
+      }
+      st.floatingLabels = aliveLabels;
+
+      // On-stage subtle Combo & Fever HUD badge
+      if (st.stats.streak >= 5 && p.isPlaying && p.mode !== 'demo') {
+        const fever = getFeverState(st.stats.streak);
+        const badgeText = fever.label ? `${st.stats.streak}×  ·  ${fever.label}` : `${st.stats.streak}× COMBO`;
+        ctx.save();
+        ctx.font = '600 13px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(badgeText).width + 24;
+        const bx = width - tw - 14;
+        const by = 14;
+        roundRect(ctx, bx, by, tw, 30, 15);
+        ctx.fillStyle = fever.tier >= 2 ? 'rgba(42, 31, 14, 0.86)' : 'rgba(16, 22, 36, 0.82)';
+        ctx.fill();
+        ctx.strokeStyle = fever.tier >= 2 ? '#ffd166' : 'rgba(226, 180, 124, 0.45)';
+        ctx.lineWidth = fever.tier >= 2 ? 1.5 : 1;
+        ctx.stroke();
+        ctx.fillStyle = fever.accent;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + tw * 0.5, by + 15);
+        ctx.restore();
+      }
 
       // F. Machined strike bar
       ctx.fillStyle = '#090d16';

@@ -586,6 +586,35 @@ class CasioMidiController {
     if (onStep) onStep(null);
     return true;
   }
+
+  /**
+   * Physical celebration LED wave across the 61 keys of Casio LK-280 on PB / S-rank / Full Combo!
+   * Runs strictly silently when silentLights is enabled (CC7=0, CC11=0).
+   */
+  async playVictoryLedWave(kind = 'victory') {
+    if (!this.activeOutput || !this.settings.keyLightingEnabled) return false;
+    this.allLightsOff();
+    this._applyOutputChannelLevels();
+    await new Promise((r) => setTimeout(r, 30));
+
+    // C-major pentatonic shimmer sweep up and back down across Casio LK-280 (C3..C6)
+    const up = [48, 50, 52, 55, 57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 84];
+    const sweep = kind === 'combo' ? up.slice(4, 11) : [...up, ...up.slice(0, -1).reverse()];
+    const stepMs = kind === 'combo' ? 38 : 42;
+
+    for (let i = 0; i < sweep.length; i++) {
+      const p = sweep[i];
+      const trail = i > 0 ? sweep[i - 1] : null;
+      const targets = [{ pitch: p, hand: p >= 60 ? 'right' : 'left', id: `w${i}` }];
+      if (trail !== null) {
+        targets.push({ pitch: trail, hand: trail >= 60 ? 'right' : 'left', id: `wt${i - 1}` });
+      }
+      this.syncTargetLights(targets);
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
+    this.allLightsOff();
+    return true;
+  }
 }
 
 export const casioMidi = new CasioMidiController();

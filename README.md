@@ -33,5 +33,17 @@ Jeśli chcesz dodatkowo korzystać z zakładki **YouTube na pianino** (pobierani
 - **Studio gry (Synthesia 61 klawiszy)** — spadające nutki z numeracją palców 1–5, tryb **Czekaj na mnie** (zatrzymuje utwór i podświetla klawisz na keyboardzie, dopóki go nie zagrasz), tryb rytmiczny, odsłuch demo, pętla A–B, regulacja tempa 35%–140%, wybór ręki z automatycznym akompaniamentem drugiej ręki oraz metronom.
 - **Kurs od podstaw** — 7 modułów i 21 lekcji od pierwszego kontaktu z 61 klawiszami po grę obiema rękami + interaktywny **Trener klawiatury i akordów** z podpowiedziami LED na Casio LK-280.
 - **Biblioteka utworów** — 37 najpopularniejszych melodii, klasyków i **11 polskich kolęd** (m.in. *Lulajże, Jezuniu*, *Wśród nocnej ciszy*, *Przybieżeli do Betlejem*, *Bóg się rodzi*, *Dzisiaj w Betlejem*, *Cicha Noc*, *He's a Pirate*) dopasowanych do 61 klawiszy (C2–C7), z systemem **ulubionych (★ przypiętych na górze)**, **własnymi kategoriami** oraz importem `.mid` / `.midi`.
-- **Licznik Mistrzowski (10 000 godzin)** — odlicza na żywo dokładnie podczas gry (USB MIDI, ekran, klawiatura PC), pokazując ile czasu pozostało do zostania Mistrzem Pianina, statystykę dzisiejszą i ścieżkę rang.
+- **Licznik Mistrzowski (10 000 godzin) i Silnik Nawyków** — odlicza na żywo dokładnie podczas gry, z dziennym mikro-celem (5–30 min), **serią dni (Streak) + Zamrożeniem Serii (❄️)**, wskaźnikiem **Siły Nawyku (EMA z Loop Habit Tracker)**, **heatmapą aktywności 365 dni** oraz szybkimi kamieniami milowymi.
+- **8 naukowych mechanizmów retencji i Flow (100% lokalnie na GitHub Pages)**:
+  1. **Powtórki interwałowe FSRS** (*„Rdzewiejące utwory i akordy”* — model DSR)
+  2. **Seria dni + Zamrożenie Serii + Siła nawyku EMA + Heatmapa 365 dni**
+  3. **Punktacja ScoreV2 (`osu!lazer`), okna czasowe, tryb FEVER/OVERDRIVE, Live Ghost PB, konfetti i fizyczna fala LED na Casio LK-280**
+  4. **Zmienne nagrody PRD (*Warcraft III / Habitica*)** odblokowujące **6 brzmień Web Audio** (*Steinway, Rhodes, Klawesyn, Warm Pad, 8-bit*), **5 motywów sceny Canvas** i odznaki
+  5. **Burza Akordów (2 min) i Seria bez błędu** z dokładnym **rankingiem Glicko-2** (wzorowane na *Lichess Puzzle Storm/Streak*)
+  6. **Smart Weak-Spot Auto-Loop (1 klik)** ze znacznikami błędów na osi czasu + **Auto-Tempo Flow (DDA)** w pętli A–B
+  7. **3 Codzienne Misje (Efekt Zeigarnika + Endowed Progress)** z systemem poziomów XP
+  8. **Lokalny Ranker „Co zagrać teraz?” (X-Algorithm + Diversity)** oraz **Sleeping, Recovering Bandit (Duolingo)** dla inteligentnych podpowiedzi i opcjonalnych powiadomień
+- **Dokumentacja i artykuł naukowy:**
+  - Pełny artykuł do publikacji (z badaniami naukowymi i źródłami GitHub): [`docs/ARTYKUL_MECHANIZMY_UZALEZNIAJACE_W_APLIKACJACH.md`](docs/ARTYKUL_MECHANIZMY_UZALEZNIAJACE_W_APLIKACJACH.md)
+  - Specyfikacje techniczne wszystkich 8 modułów: [`docs/specs/`](docs/specs/)
 - **YouTube i audio na pianino (tryb lokalny)** — wbudowana wyszukiwarka YouTube, pobieranie audio (`yt-dlp` + `ffmpeg`), lokalna transkrypcja polifoniczna AI (**Spotify Basic Pitch ONNX**) oraz inteligentny aranżer dzielący muzykę na lewą i prawą rękę w 3 poziomach trudności (Łatwy / Średni / Pełny) z eksportem do `.mid` (Kanały 3 i 4 Casio).

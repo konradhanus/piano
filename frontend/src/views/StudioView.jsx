@@ -2,7 +2,7 @@
  * Studio View: The Signature Synthesia-style 61-key Casio LK-280 Falling Notes Workbench.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Play,
   Pause,
@@ -15,11 +15,32 @@ import {
   Timer,
   Sparkles,
   Star,
+  Gift,
+  Crosshair,
+  Gauge,
 } from 'lucide-react';
 import FallingNotesStage from '../studio/FallingNotesStage.jsx';
 import { formatTime, midiToNoteName } from '../utils/musicTheory.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
-import { recordPracticeResult } from '../utils/storage.js';
+import { casioMidi } from '../midi/casioMidi.js';
+import { getTodayKey, recordPracticeResult } from '../utils/storage.js';
+import { masteryTracker } from '../utils/masteryTracker.js';
+import { computePbDelta, getNearMissMessage, launchConfetti } from '../retention/rhythmScoring.js';
+import { getMemoryStatus } from '../retention/fsrsEngine.js';
+import {
+  STAGE_THEMES,
+  SYNTH_VOICES,
+  getNextDropChance,
+  rollMysteryDrop,
+} from '../retention/rewardEngine.js';
+import {
+  bucketMistakesForTimeline,
+  detectWeakSpotRange,
+  evaluateLoopDdaStep,
+} from '../retention/practiceDdaEngine.js';
+import QuestsBar from '../components/QuestsBar.jsx';
+import { getZeigarnikHook } from '../retention/questEngine.js';
+import { rankRecommendedSongs } from '../retention/recommenderBandit.js';
 
 export default function StudioView({
   song,
@@ -30,9 +51,22 @@ export default function StudioView({
   midiState,
   onOpenMidiModal,
   onOpenLibrary,
+  onSelectSong,
+  allSongs = [],
+  glickoRating = 1200,
+  favorites = [],
   onSelectLesson,
   onChangeYouTubePreset,
+  progress,
   onProgressUpdated,
+  fsrsCards = {},
+  onFsrsUpdated,
+  rewards,
+  onRewardsUpdated,
+  onOpenRewardsModal,
+  questsState,
+  onQuestEvent,
+  mastery,
   isFavorite = false,
   onToggleFavorite,
 }) {
@@ -54,9 +88,16 @@ export default function StudioView({
     streak: 0,
     maxStreak: 0,
     totalTarget: song?.notes?.length || 0,
+    score: 0,
+    feverTier: 0,
+    feverLabel: '',
+    multiplier: 1,
   });
   const [completion, setCompletion] = useState(null);
   const [rearranging, setRearranging] = useState(false);
+  const [mistakeEvents, setMistakeEvents] = useState([]);
+  const [autoTempoFlow, setAutoTempoFlow] = useState(false);
+  const [ddaToast, setDdaToast] = useState('');
 
   // Reset local studio controls when song or lesson changes
   useEffect(() => {
@@ -66,6 +107,9 @@ export default function StudioView({
     setDuration(song?.duration || 1);
     setCompletion(null);
     setWaitNotes(null);
+    setMistakeEvents([]);
+    setAutoTempoFlow(false);
+    setDdaToast('');
     if (activeLesson?.handMode) {
       setHandMode(activeLesson.handMode);
       setMode('wait');
@@ -129,17 +173,196 @@ export default function StudioView({
     (finalStats) => {
       setIsPlaying(false);
       if (mode === 'demo') return;
-      const res = recordPracticeResult(song?.id, activeLesson?.id, finalStats);
+      const prevMem = song?.id ? getMemoryStatus(fsrsCards[`song:${song.id}`]) : { status: 'new' };
+      const wasRusting = prevMem.status === 'rusting' || prevMem.status === 'critical';
+
+      const res = recordPracticeResult(song?.id, activeLesson?.id, finalStats, {
+        tempoScale,
+        mode,
+      });
+      masteryTracker.recordSongCompleted();
+
+      // Update Daily Quests & award XP proportional to performance
+      const directXp =
+        res.gradeInfo.grade === 'SS'
+          ? 85
+          : res.gradeInfo.grade === 'S'
+          ? 70
+          : res.gradeInfo.grade === 'A'
+          ? 50
+          : 30;
+      onQuestEvent?.({
+        addNotesHit: finalStats.hits || 0,
+        combo: finalStats.maxStreak || 0,
+        accuracy: res.accuracy,
+        score: res.score,
+        addSongsCompleted: 1,
+        todaySeconds: Math.floor(mastery?.todaySeconds || 0),
+        dailyGoalMet: Boolean(mastery?.habit?.todayGoalMet),
+        directXp,
+      });
+
+      // Roll PRD Variable Ratio Mystery Drop
+      const dropRoll = rollMysteryDrop(rewards, {
+        todayKey: getTodayKey(),
+        accuracyPct: res.accuracy,
+        grade: res.gradeInfo.grade,
+        isNewPb: res.isNewPb,
+        maxStreak: finalStats.maxStreak || 0,
+        fullCombo: res.gradeInfo.fullCombo,
+        wasRusting,
+        difficulty: song?.difficulty || 1,
+        currentFreezes: mastery?.habit?.streakFreezes ?? 1,
+        currentStreakDays: mastery?.habit?.currentStreak || 0,
+      });
+      if (dropRoll.dropped && dropRoll.item?.kind === 'freeze') {
+        masteryTracker.grantStreakFreeze(1);
+      }
+      onRewardsUpdated?.(dropRoll.state);
+
+      const nearMiss = getNearMissMessage({
+        accuracyPct: res.accuracy,
+        grade: res.gradeInfo.grade,
+        fullCombo: res.gradeInfo.fullCombo,
+        isNewPb: res.isNewPb,
+        scoreDelta: res.scoreDelta,
+        missed: finalStats.missed || 0,
+        wrong: finalStats.wrong || 0,
+        remainingDailySec: mastery?.habit?.remainingTodaySec ?? 0,
+      });
+
+      const shouldCelebrate =
+        dropRoll.dropped ||
+        res.isNewPb ||
+        res.gradeInfo.grade === 'SS' ||
+        res.gradeInfo.grade === 'S' ||
+        res.gradeInfo.fullCombo;
+      if (shouldCelebrate) {
+        launchConfetti({ count: dropRoll.dropped || res.gradeInfo.grade === 'SS' ? 125 : 85 });
+        pianoSynth.playRewardChime(dropRoll.dropped ? 'drop' : 'victory');
+        casioMidi.playVictoryLedWave('victory');
+      }
+
       setCompletion({
         accuracy: res.accuracy,
         stars: res.stars,
+        score: res.score,
+        grade: res.gradeInfo.grade,
+        gradeLabel: res.gradeInfo.label,
+        gradeColor: res.gradeInfo.color,
+        fullCombo: res.gradeInfo.fullCombo,
+        isNewPb: res.isNewPb,
+        scoreDelta: res.scoreDelta,
+        nearMiss,
         maxStreak: finalStats.maxStreak || 0,
         hits: finalStats.hits || 0,
         totalTarget: finalStats.totalTarget || 0,
+        nextReviewDays: res.songFsrsResult?.intervalDays ?? null,
+        droppedItem: dropRoll.dropped ? dropRoll.item : null,
+        newBadges: dropRoll.newBadges || [],
+        nextDropPct: Math.round(getNextDropChance(dropRoll.state, {}) * 100),
+        weakSpot: detectWeakSpotRange(
+          finalStats.mistakeEvents || mistakeEvents,
+          duration,
+          song?.bpm || 100,
+          song?.timeSignature?.[0] || 4
+        ),
       });
       onProgressUpdated?.(res.progress);
+      if (res.fsrsCards) onFsrsUpdated?.(res.fsrsCards);
     },
-    [mode, song?.id, activeLesson?.id, onProgressUpdated]
+    [
+      mode,
+      tempoScale,
+      song?.id,
+      song?.difficulty,
+      song?.bpm,
+      song?.timeSignature,
+      duration,
+      mistakeEvents,
+      activeLesson?.id,
+      fsrsCards,
+      rewards,
+      mastery?.habit?.remainingTodaySec,
+      mastery?.habit?.streakFreezes,
+      mastery?.habit?.currentStreak,
+      mastery?.todaySeconds,
+      mastery?.habit?.todayGoalMet,
+      onProgressUpdated,
+      onFsrsUpdated,
+      onRewardsUpdated,
+      onQuestEvent,
+    ]
+  );
+
+  // Dynamic Difficulty Adjustment (Auto-Tempo Ramp / Flow Channel) on every completed A-B loop pass
+  const handleLoopPassComplete = useCallback(
+    (passStats) => {
+      if (!autoTempoFlow) return;
+      const step = evaluateLoopDdaStep({
+        currentTempo: tempoScale,
+        hits: passStats.hits,
+        missed: passStats.missed,
+        wrong: passStats.wrong,
+        targetTempo: 1.0,
+      });
+      setDdaToast(step.message);
+      if (step.nextTempo !== tempoScale) {
+        setTempoScale(step.nextTempo);
+      }
+      if (step.action === 'ramp_up') {
+        pianoSynth.playRewardChime('ramp');
+      }
+      if (step.reachedTarget && rewards) {
+        const badgeRoll = rollMysteryDrop(rewards, {
+          todayKey: getTodayKey(),
+          accuracyPct: 0, // badge-only grant without consuming drop cap
+          flowRampCompleted: true,
+        });
+        onRewardsUpdated?.(badgeRoll.state);
+        launchConfetti({ count: 70 });
+      }
+    },
+    [autoTempoFlow, tempoScale, rewards, onRewardsUpdated]
+  );
+
+  const liveWeakSpot = useMemo(
+    () => detectWeakSpotRange(mistakeEvents, duration, song?.bpm || 100, song?.timeSignature?.[0] || 4),
+    [mistakeEvents, duration, song?.bpm, song?.timeSignature]
+  );
+
+  const timelineMistakeTicks = useMemo(
+    () => bucketMistakesForTimeline(mistakeEvents, duration),
+    [mistakeEvents, duration]
+  );
+
+  const nextRecommendedSong = useMemo(() => {
+    const picks = rankRecommendedSongs(allSongs, {
+      progress,
+      fsrsCards,
+      favorites,
+      glickoRating,
+      activeSongId: song?.id,
+      limit: 1,
+    });
+    return picks[0] || null;
+  }, [allSongs, progress, fsrsCards, favorites, glickoRating, song?.id]);
+
+  const handlePracticeWeakSpot = useCallback(
+    (spot) => {
+      if (!spot) return;
+      pianoSynth.unlock();
+      setCompletion(null);
+      setLoopRange({ a: spot.a, b: spot.b });
+      setTempoScale(spot.recommendedTempo || 0.7);
+      setAutoTempoFlow(true);
+      setDdaToast(
+        `Izolacja taktów ${spot.barFrom}–${spot.barTo} w tempie 70% z włączonym Auto-Tempo Flow (+5% za każde czyste przejście)!`
+      );
+      setSeekState((s) => ({ version: s.version + 1, sec: spot.a }));
+      setIsPlaying(true);
+    },
+    []
   );
 
   const handlePresetSwitch = async (preset) => {
@@ -171,6 +394,8 @@ export default function StudioView({
   const effBpm = Math.round((song?.bpm || 100) * tempoScale);
   const totalAttempted = stats.hits + stats.missed + stats.wrong;
   const liveAccuracy = totalAttempted > 0 ? Math.round((stats.hits / totalAttempted) * 100) : 100;
+  const prevBestScore = progress?.songScores?.[song?.id]?.bestScore || 0;
+  const pbDelta = computePbDelta(stats.score || 0, prevBestScore, stats.hits + stats.missed, stats.totalTarget || 1);
   const progressRatio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
   const isBackendCustomSong = song?.source === 'youtube' || song?.source === 'upload';
 
@@ -217,12 +442,26 @@ export default function StudioView({
 
         <div className="studio-telemetry">
           <div className="tele-stat">
+            <span className="tele-stat__label">Punkty (ScoreV2)</span>
+            <span className="tele-stat__val mono num">
+              {(stats.score || 0).toLocaleString('pl-PL')}
+              {pbDelta && (
+                <span className={`pb-delta ${pbDelta.ahead ? 'pb-delta--up' : 'pb-delta--down'}`}>
+                  {pbDelta.ahead ? '▲' : '▼'} {pbDelta.formatted}
+                </span>
+              )}
+            </span>
+          </div>
+          <div className="tele-stat">
             <span className="tele-stat__label">Trafność</span>
             <span className="tele-stat__val">{liveAccuracy}%</span>
           </div>
           <div className="tele-stat">
             <span className="tele-stat__label">Seria</span>
-            <span className="tele-stat__val">{stats.streak}</span>
+            <span className="tele-stat__val">
+              {stats.streak}
+              {stats.feverLabel && <span className="fever-chip">{stats.feverLabel}</span>}
+            </span>
           </div>
           <div className="tele-stat">
             <span className="tele-stat__label">Czas</span>
@@ -310,6 +549,7 @@ export default function StudioView({
           keyLabelMode={prefs.keyLabelMode}
           showFingers={prefs.showFingers}
           keyRange={prefs.keyRange}
+          stageTheme={prefs.stageTheme || 'ribbon'}
           loopRange={loopRange}
           seekVersion={seekState.version}
           seekTargetSec={seekState.sec}
@@ -319,35 +559,120 @@ export default function StudioView({
           }}
           onStatsUpdate={setStats}
           onSongComplete={handleSongComplete}
+          onLoopPassComplete={handleLoopPassComplete}
+          onMistakesUpdate={setMistakeEvents}
           onWaitPromptChange={setWaitNotes}
           onStopRequest={() => setIsPlaying(false)}
         />
 
         {completion && (
           <div className="stage-complete" role="region" aria-label="Podsumowanie ćwiczenia">
-            <div className="stage-complete__panel">
-              <h2>Utwór ukończony</h2>
-              <p className="view-header__sub">
-                {completion.accuracy >= 90
-                  ? 'Świetna płynność i celność. Możesz przyspieszyć tempo lub przejść dalej.'
-                  : 'Dobra rozgrzewka. Spróbuj zagrać ten fragment jeszcze raz w wolniejszym tempie.'}
-              </p>
+            <div className="stage-complete__panel stage-complete__panel--rich">
+              <div className="grade-hero">
+                <div
+                  className={`grade-emblem grade-emblem--${completion.grade}`}
+                  style={{ '--grade-col': completion.gradeColor }}
+                >
+                  {completion.grade}
+                </div>
+                <div className="grade-hero__meta">
+                  <div className="grade-hero__badges">
+                    {completion.isNewPb && <span className="pb-badge">NOWY REKORD PB</span>}
+                    {completion.fullCombo && <span className="fc-badge">FULL COMBO</span>}
+                    {completion.nextReviewDays && (
+                      <span className="mem-pill mem-pill--fresh mono">
+                        FSRS: kolejna powtórka za {completion.nextReviewDays} dni
+                      </span>
+                    )}
+                  </div>
+                  <h2>{completion.gradeLabel || 'Utwór ukończony'}</h2>
+                  <p className="view-header__sub">{completion.nearMiss}</p>
+                </div>
+              </div>
+
               <div className="stage-complete__stats">
+                <div className="stage-complete__metric">
+                  <span className="stage-complete__num mono num">
+                    {(completion.score || 0).toLocaleString('pl-PL')}
+                  </span>
+                  <span className="stage-complete__label">ScoreV2</span>
+                </div>
                 <div className="stage-complete__metric">
                   <span className="stage-complete__num">{completion.accuracy}%</span>
                   <span className="stage-complete__label">Trafność</span>
                 </div>
                 <div className="stage-complete__metric">
-                  <span className="stage-complete__num">{completion.maxStreak}</span>
+                  <span className="stage-complete__num">{completion.maxStreak}×</span>
                   <span className="stage-complete__label">Najdłuższa seria</span>
                 </div>
                 <div className="stage-complete__metric">
-                  <span className="stage-complete__num">{completion.stars}/3</span>
+                  <span className="stage-complete__num">{completion.stars}/3 ★</span>
                   <span className="stage-complete__label">Gwiazdki</span>
                 </div>
               </div>
+
+              {completion.droppedItem ? (
+                <div className="drop-reveal-card" role="status">
+                  <Gift size={18} aria-hidden="true" style={{ color: 'var(--color-accent)', flexShrink: 0 }} />
+                  <div style={{ flex: 1, textAlign: 'left' }}>
+                    <div className="drop-reveal-card__title">
+                      ZŁOTY DROP (PRD): {completion.droppedItem.name}
+                    </div>
+                    <div className="song-cell-sub">{completion.droppedItem.desc}</div>
+                  </div>
+                  {(completion.droppedItem.kind === 'voice' || completion.droppedItem.kind === 'theme') && (
+                    <button
+                      type="button"
+                      className="btn btn--sm btn--primary"
+                      onClick={() => {
+                        if (completion.droppedItem.kind === 'voice') {
+                          onUpdatePrefs({ synthVoice: completion.droppedItem.id });
+                        } else {
+                          onUpdatePrefs({ stageTheme: completion.droppedItem.id });
+                        }
+                      }}
+                    >
+                      Załóż teraz
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="drop-pity-hint song-cell-sub mono">
+                  Szansa na kolejny Złoty Drop (PRD): <strong>{completion.nextDropPct}%</strong>
+                  {completion.newBadges?.length > 0 && (
+                    <span> · Nowa odznaka: {completion.newBadges.map((b) => b.name).join(', ')}!</span>
+                  )}
+                </div>
+              )}
+
+              {questsState && (
+                <div style={{ width: '100%' }}>
+                  <QuestsBar questsState={questsState} compact />
+                  {(() => {
+                    const hook = getZeigarnikHook(questsState);
+                    return hook ? (
+                      <div className="zeigarnik-hint mono">{hook.message}</div>
+                    ) : null;
+                  })()}
+                </div>
+              )}
+
               <div className="stage-complete__actions">
-                <button type="button" className="btn btn--primary" onClick={handleRestart}>
+                {completion.weakSpot && (
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    onClick={() => handlePracticeWeakSpot(completion.weakSpot)}
+                  >
+                    <Crosshair size={15} aria-hidden="true" />
+                    Przećwicz trudny fragment (takt {completion.weakSpot.barFrom}–{completion.weakSpot.barTo} · 70%)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`btn ${completion.weakSpot ? '' : 'btn--primary'}`}
+                  onClick={handleRestart}
+                >
                   <RotateCcw size={15} aria-hidden="true" />
                   Zagraj ponownie
                 </button>
@@ -361,6 +686,19 @@ export default function StudioView({
                     }}
                   >
                     Następna lekcja
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
+                ) : nextRecommendedSong && onSelectSong ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setCompletion(null);
+                      onSelectSong(nextRecommendedSong.song);
+                    }}
+                    title={`Ranker: ${nextRecommendedSong.reason}`}
+                  >
+                    Następny: {nextRecommendedSong.song.title.slice(0, 22)}
                     <ChevronRight size={15} aria-hidden="true" />
                   </button>
                 ) : (
@@ -409,6 +747,14 @@ export default function StudioView({
                   }}
                 />
               )}
+              {timelineMistakeTicks.map((mk, idx) => (
+                <span
+                  key={`${mk.pct}-${idx}`}
+                  className="timeline-mistake-tick"
+                  style={{ left: `${mk.pct}%` }}
+                  title="Miejsce błędu (kliknij „Przećwicz trudny fragment”, aby zapętlić)"
+                />
+              ))}
               <div
                 className="timeline-fill"
                 style={{ transform: `scaleX(${progressRatio})` }}
@@ -449,16 +795,57 @@ export default function StudioView({
               {loopRange.b !== null ? `B: ${formatTime(loopRange.b)}` : 'Pętla B'}
             </button>
             {(loopRange.a !== null || loopRange.b !== null) && (
+              <>
+                <button
+                  type="button"
+                  className={`section-chip ${autoTempoFlow ? 'section-chip--flow' : ''}`}
+                  aria-pressed={autoTempoFlow}
+                  onClick={() => {
+                    const next = !autoTempoFlow;
+                    setAutoTempoFlow(next);
+                    setDdaToast(
+                      next
+                        ? 'Auto-Tempo Flow aktywne: +5% tempa po każdym czystym przejściu pętli (≥95%)!'
+                        : ''
+                    );
+                  }}
+                  title="Dynamiczne dostosowanie tempa: +5% przy ≥95% trafności, -5% przy <75%"
+                >
+                  <Gauge size={12} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />
+                  Auto-Tempo Flow: {autoTempoFlow ? 'Wł.' : 'Wył.'}
+                </button>
+                <button
+                  type="button"
+                  className="section-chip"
+                  onClick={() => {
+                    setLoopRange({ a: null, b: null });
+                    setAutoTempoFlow(false);
+                    setDdaToast('');
+                  }}
+                >
+                  Wyczyść pętlę
+                </button>
+              </>
+            )}
+            {liveWeakSpot && (
               <button
                 type="button"
-                className="section-chip"
-                onClick={() => setLoopRange({ a: null, b: null })}
+                className="section-chip section-chip--weak"
+                onClick={() => handlePracticeWeakSpot(liveWeakSpot)}
+                title="Monkeytype Weak-Spot Drill: automatycznie zapętla najsłabsze takty w tempie 70% z Auto-Tempo"
               >
-                Wyczyść pętlę
+                <Crosshair size={12} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />
+                Trudny fragment (takt {liveWeakSpot.barFrom}–{liveWeakSpot.barTo})
               </button>
             )}
           </div>
         </div>
+        {ddaToast && (
+          <div className="dda-toast mono" role="status" aria-live="polite">
+            <Gauge size={13} aria-hidden="true" style={{ color: 'var(--color-accent)', flexShrink: 0 }} />
+            <span>{ddaToast}</span>
+          </div>
+        )}
       </div>
 
       {/* Machined Transport & Practice Deck */}
@@ -605,6 +992,56 @@ export default function StudioView({
             <option value="intl">Międzynarodowe (C, D, E… B)</option>
             <option value="solfege">Solmizacja (Do, Re, Mi…)</option>
           </select>
+
+          <label className="visually-hidden" htmlFor="voice-sel">
+            Brzmienie syntezatora
+          </label>
+          <select
+            id="voice-sel"
+            className="inline-select"
+            value={prefs.synthVoice || 'acoustic'}
+            onChange={(e) => onUpdatePrefs({ synthVoice: e.target.value })}
+            title="Brzmienie syntezatora (odblokuj kolejne w dropach PRD)"
+          >
+            {SYNTH_VOICES.map((v) => {
+              const owned = (rewards?.unlockedVoices || ['acoustic']).includes(v.id);
+              return (
+                <option key={v.id} value={v.id} disabled={!owned}>
+                  {owned ? `♪ ${v.name}` : `🔒 ${v.name}`}
+                </option>
+              );
+            })}
+          </select>
+
+          <label className="visually-hidden" htmlFor="theme-sel">
+            Motyw sceny Canvas
+          </label>
+          <select
+            id="theme-sel"
+            className="inline-select"
+            value={prefs.stageTheme || 'ribbon'}
+            onChange={(e) => onUpdatePrefs({ stageTheme: e.target.value })}
+            title="Motyw wizualny sceny (odblokuj kolejne w dropach PRD)"
+          >
+            {STAGE_THEMES.map((t) => {
+              const owned = (rewards?.unlockedThemes || ['ribbon']).includes(t.id);
+              return (
+                <option key={t.id} value={t.id} disabled={!owned}>
+                  {owned ? `◆ ${t.name}` : `🔒 ${t.name}`}
+                </option>
+              );
+            })}
+          </select>
+
+          <button
+            type="button"
+            className="btn btn--sm btn--quiet btn--icon"
+            onClick={onOpenRewardsModal}
+            aria-label="Otwórz kolekcję brzmień i motywów"
+            title="Kolekcja brzmień, motywów i dropów PRD"
+          >
+            <Gift size={14} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+          </button>
 
           <label className="visually-hidden" htmlFor="range-sel">
             Zakres klawiatury

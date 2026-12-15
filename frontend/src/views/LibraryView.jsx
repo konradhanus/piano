@@ -17,10 +17,15 @@ import {
   Plus,
   X,
   Check,
+  Brain,
+  RotateCw,
+  Compass,
 } from 'lucide-react';
 import { SONG_CATEGORIES } from '../data/songs.js';
 import { formatTime } from '../utils/musicTheory.js';
 import { parseMidiArrayBuffer } from '../midi/midiParser.js';
+import { getMemoryStatus, getRustingSongs } from '../retention/fsrsEngine.js';
+import { rankRecommendedSongs } from '../retention/recommenderBandit.js';
 
 const DIFFICULTY_LABELS = {
   1: 'Początkujący',
@@ -37,6 +42,8 @@ export default function LibraryView({
   localMidis,
   loadingCustom,
   progress,
+  fsrsCards = {},
+  glickoRating = 1200,
   onSelectSong,
   onAddLocalMidi,
   onDeleteCustomSong,
@@ -190,6 +197,18 @@ export default function LibraryView({
   };
 
   const scores = progress?.songScores || {};
+  const rustingSongs = useMemo(() => getRustingSongs(allSongs, fsrsCards, Date.now(), 4), [allSongs, fsrsCards]);
+  const recommendedSongs = useMemo(
+    () =>
+      rankRecommendedSongs(allSongs, {
+        progress,
+        fsrsCards,
+        favorites,
+        glickoRating,
+        limit: 3,
+      }),
+    [allSongs, progress, fsrsCards, favorites, glickoRating]
+  );
   const favoritesCount = useMemo(
     () => allSongs.filter((s) => favoriteSet.has(s.id)).length,
     [allSongs, favoriteSet]
@@ -211,6 +230,94 @@ export default function LibraryView({
           Konwerter YouTube
         </button>
       </div>
+
+      {/* X-Algorithm Style Weighted Recommender + Category Diversity */}
+      {recommendedSongs.length > 0 && (
+        <section className="retention-shelf" aria-label="Polecane utwory dopasowane do Twojego poziomu Flow i FSRS">
+          <div className="retention-shelf__head">
+            <div className="retention-shelf__title">
+              <Compass size={16} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+              <h2>Polecane dla Ciebie na teraz</h2>
+            </div>
+            <span className="song-cell-sub">
+              Ranker Flow + FSRS + różnorodność kategorii (zero paraliżu wyboru)
+            </span>
+          </div>
+          <div className="rec-grid">
+            {recommendedSongs.map(({ song: rec, reason, badgeKind }) => (
+              <div key={rec.id} className="rec-card">
+                <div className="rec-card__top">
+                  <span className={`rec-tag rec-tag--${badgeKind}`}>{reason}</span>
+                  <span className="song-cell-sub mono num">{formatTime(rec.duration)}</span>
+                </div>
+                <div className="rusting-card__title">{rec.title}</div>
+                <div className="rusting-card__foot">
+                  <span className="song-cell-sub">
+                    {rec.artist} · {rec.category}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--primary"
+                    onClick={() => onSelectSong(rec)}
+                  >
+                    <Play size={12} aria-hidden="true" />
+                    Graj
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* FSRS Spaced Repetition: Rusting Songs Alert Strip */}
+      {rustingSongs.length > 0 && (
+        <section className="retention-shelf" aria-label="Utwory do odświeżenia według algorytmu FSRS">
+          <div className="retention-shelf__head">
+            <div className="retention-shelf__title">
+              <Brain size={16} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+              <h2>Do odświeżenia dziś (pamięć mięśniowa FSRS)</h2>
+            </div>
+            <span className="song-cell-sub">
+              Zagraj teraz, aby podbić stabilność pamięci zanim utwór wyparuje z palców
+            </span>
+          </div>
+          <div className="rusting-grid">
+            {rustingSongs.map(({ song: rs, card, mem }) => (
+              <div key={rs.id} className={`rusting-card rusting-card--${mem.status}`}>
+                <div className="rusting-card__top">
+                  <div>
+                    <div className="rusting-card__title">{rs.title}</div>
+                    <div className="song-cell-sub">{rs.artist}</div>
+                  </div>
+                  <span className={`mem-pill mem-pill--${mem.status} mono num`}>
+                    {mem.percent}%
+                  </span>
+                </div>
+                <div className="mem-bar" aria-hidden="true">
+                  <div
+                    className={`mem-bar__fill mem-bar__fill--${mem.status}`}
+                    style={{ transform: `scaleX(${Math.max(0.05, mem.retrievability || 0)})` }}
+                  />
+                </div>
+                <div className="rusting-card__foot">
+                  <span className="song-cell-sub mono">
+                    Stabilność: {card.stability.toFixed(1)} dni · {mem.label}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--primary"
+                    onClick={() => onSelectSong(rs)}
+                  >
+                    <RotateCw size={12} aria-hidden="true" />
+                    Odśwież
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Inline Drag & Drop MIDI Importer */}
       <div
@@ -448,6 +555,7 @@ export default function LibraryView({
                 <th>Poziom</th>
                 <th>Tempo</th>
                 <th>Czas</th>
+                <th>Pamięć (FSRS)</th>
                 <th>Wynik</th>
                 <th aria-label="Akcje">Akcje</th>
               </tr>
@@ -455,6 +563,8 @@ export default function LibraryView({
             <tbody>
               {filtered.map((s, rowIdx) => {
                 const sc = scores[s.id];
+                const fsrsCard = fsrsCards[`song:${s.id}`];
+                const mem = getMemoryStatus(fsrsCard);
                 const isBackendSong = s.source === 'youtube' || s.source === 'upload';
                 const isFav = favoriteSet.has(s.id);
                 const assignedCats = songCustomCatsMap.get(s.id) || [];
@@ -508,8 +618,31 @@ export default function LibraryView({
                     </td>
                     <td className="mono num">{s.bpm} BPM</td>
                     <td className="mono num">{formatTime(s.duration)}</td>
+                    <td>
+                      {mem.percent !== null ? (
+                        <span
+                          className={`mem-pill mem-pill--${mem.status} mono num`}
+                          title={`FSRS Retrievability: ${mem.percent}% · Stabilność: ${fsrsCard.stability} dni · Powtórek: ${fsrsCard.reps}`}
+                        >
+                          {mem.percent}% · {mem.label}
+                        </span>
+                      ) : (
+                        <span className="song-cell-sub">—</span>
+                      )}
+                    </td>
                     <td className="mono num song-cell-sub">
-                      {sc ? `${sc.bestAccuracy}% (${sc.stars}/3)` : 'Nowy'}
+                      {sc ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          {sc.bestGrade && (
+                            <span className={`grade-chip grade-chip--${sc.bestGrade}`}>{sc.bestGrade}</span>
+                          )}
+                          <span>
+                            {sc.bestAccuracy}% ({sc.stars}/3)
+                          </span>
+                        </span>
+                      ) : (
+                        'Nowy'
+                      )}
                     </td>
                     <td>
                       <div className="row-actions" style={{ position: 'relative' }}>
