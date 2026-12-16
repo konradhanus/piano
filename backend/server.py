@@ -1,4 +1,4 @@
-"""FastAPI Backend Server for Klawisz Piano Studio.
+"""FastAPI Backend Server for Piano Studio.
 
 Provides:
   - YouTube search via yt-dlp
@@ -49,7 +49,7 @@ FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
 LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
 TMP_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Klawisz — Casio LK-280 & YouTube-to-Piano API", version="1.0.0")
+app = FastAPI(title="Piano Studio — Casio LK-280 & YouTube-to-Piano API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -80,9 +80,9 @@ def _set_job(job_id: str, **updates: Any) -> None:
 
 
 def _safe_filename(name: str) -> str:
-    clean = re.sub(r"[^a-zA-Z0-9_\-\s]+", "", name or "klawisz_utwor").strip()
+    clean = re.sub(r"[^a-zA-Z0-9_\-\s]+", "", name or "piano_studio_utwor").strip()
     clean = re.sub(r"\s+", "_", clean)[:60]
-    return clean or "klawisz_utwor"
+    return clean or "piano_studio_utwor"
 
 
 def _save_library_record(record: dict[str, Any]) -> None:
@@ -222,7 +222,7 @@ def _startup_warmup() -> None:
 @app.get("/api/health")
 def api_health() -> dict[str, Any]:
     caps = get_engine_capabilities()
-    return {"ok": True, "service": "klawisz-backend", "capabilities": caps}
+    return {"ok": True, "service": "piano-studio-backend", "capabilities": caps}
 
 
 @app.get("/api/youtube/search")
@@ -375,5 +375,5 @@ if FRONTEND_DIST.is_dir():
 if __name__ == "__main__":
     import uvicorn
 
-    print("Klawisz Studio działa pod adresem: http://localhost:8765")
+    print("Piano Studio działa pod adresem: http://localhost:8765")
     uvicorn.run("server:app", host="127.0.0.1", port=8765, reload=False)

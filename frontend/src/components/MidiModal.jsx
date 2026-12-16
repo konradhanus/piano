@@ -1,9 +1,10 @@
 /**
- * Native <dialog> for configuring Casio LK-280 USB MIDI & Physical LED Key Lighting.
+ * Screen 10: Precision Hardware USB MIDI & LED Sheet for Casio LK-280 (1:1 Piano Studio Atelier v2).
+ * Dieter Rams functional honesty: hairline-bounded routing schematic (zero nested cards),
+ * clean port selectors, toggle switches, and lookahead control.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Usb, Sparkles, X, VolumeX, Radio, RefreshCw } from 'lucide-react';
 import { casioMidi } from '../midi/casioMidi.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { midiToNoteName } from '../utils/musicTheory.js';
@@ -23,17 +24,20 @@ export default function MidiModal({
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;
-    if (open && !dlg.open) {
-      dlg.showModal();
-    } else if (!open && dlg.open) {
-      dlg.close();
-    }
+    if (open && !dlg.open) dlg.showModal();
+    else if (!open && dlg.open) dlg.close();
   }, [open]);
 
   const settings = midiState.settings;
+  const hasOutput = Boolean(midiState.activeOutputId && midiState.activeOutputId !== '__none__');
 
   const handleTestLeds = async () => {
-    if (testingLed || !midiState.activeOutputId || midiState.activeOutputId === '__none__') return;
+    if (testingLed) return;
+    if (!hasOutput) {
+      pianoSynth.unlock();
+      casioMidi.connect();
+      return;
+    }
     pianoSynth.unlock();
     setTestingLed(true);
     setTestNoteLabel('Testowanie diod…');
@@ -55,6 +59,20 @@ export default function MidiModal({
     if (e.target === dialogRef.current) onClose();
   };
 
+  const statusTone = !midiState.supported || midiState.errorMessage
+    ? 'err'
+    : midiState.isConnected
+    ? 'ok'
+    : 'idle';
+
+  const statusText = !midiState.supported
+    ? 'Ta przeglądarka nie obsługuje Web MIDI API. Użyj Chrome, Edge lub Opery.'
+    : midiState.errorMessage
+    ? midiState.errorMessage
+    : midiState.isConnected
+    ? `Połączono z ${midiState.connectedName} (wykryto kanały nawigacji ${settings.leftChannel} i ${settings.rightChannel}).`
+    : 'Gotowe do połączenia — podłącz Casio LK-280 kablem USB i kliknij Odśwież porty USB.';
+
   return (
     <dialog
       ref={dialogRef}
@@ -66,99 +84,90 @@ export default function MidiModal({
       }}
       onClick={handleBackdropClick}
     >
-      <div className="midi-dialog__head">
-        <h2 id="midi-dialog-title">Konfiguracja Casio LK-280 (USB MIDI)</h2>
-        <button
-          type="button"
-          className="btn btn--quiet btn--icon"
-          onClick={onClose}
-          aria-label="Zamknij konfigurację MIDI"
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      </div>
-
-      <div className="midi-dialog__body">
-        {!midiState.supported ? (
-          <div className="status-banner status-banner--error" role="alert">
-            <span>
-              Ta przeglądarka nie obsługuje Web MIDI API. Aby podłączyć Casio LK-280 przez USB i zapalać klawisze,
-              otwórz stronę w Google Chrome, Microsoft Edge lub Operze.
-            </span>
+      <div className="midi-sheet">
+        <div className="midi-sheet__head">
+          <div>
+            <h2 id="midi-dialog-title" className="midi-sheet__title">
+              Casio LK-280 — połączenie USB MIDI i diody LED
+            </h2>
+            <div
+              className={`midi-sheet__status ${
+                statusTone === 'ok'
+                  ? 'midi-sheet__status--ok'
+                  : statusTone === 'err'
+                  ? 'midi-sheet__status--err'
+                  : ''
+              }`}
+              role="status"
+            >
+              <span
+                className={`status-dot ${
+                  statusTone === 'ok'
+                    ? 'status-dot--sage'
+                    : statusTone === 'err'
+                    ? 'status-dot--vermilion'
+                    : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span>{statusText}</span>
+            </div>
           </div>
-        ) : midiState.errorMessage ? (
-          <div className="status-banner status-banner--error" role="alert">
-            <span>{midiState.errorMessage}</span>
-          </div>
-        ) : midiState.isConnected ? (
-          <div className="status-banner status-banner--ok" role="status">
-            <Usb size={18} aria-hidden="true" />
-            <span>
-              Połączono: <strong>{midiState.connectedName}</strong>
-              {midiState.isCasio ? ' (wykryto sprzęt Casio)' : ''}
-            </span>
-          </div>
-        ) : (
-          <div className="status-banner" role="status">
-            <Radio size={18} aria-hidden="true" />
-            <span>
-              {midiState.permissionState === 'granted'
-                ? 'Nie wykryto podłączonego keyboardu USB MIDI. Podłącz kabel USB i włącz Casio LK-280.'
-                : 'Kliknij przycisk poniżej, aby zezwolić przeglądarce na komunikację z Casio LK-280.'}
-            </span>
-          </div>
-        )}
-
-        <div className="transport-group">
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => {
-              pianoSynth.unlock();
-              casioMidi.connect();
-            }}
-            disabled={!midiState.supported}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-            {midiState.permissionState === 'granted' ? 'Odśwież porty USB MIDI' : 'Połącz Casio LK-280 przez USB'}
-          </button>
-
-          <button
-            type="button"
-            className="btn"
-            onClick={handleTestLeds}
-            disabled={!midiState.activeOutputId || midiState.activeOutputId === '__none__' || testingLed}
-            aria-busy={testingLed}
-          >
-            <Sparkles size={16} aria-hidden="true" />
-            {testingLed ? testNoteLabel || 'Testowanie…' : 'Testuj diody LED'}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn--quiet"
-            onClick={() => casioMidi.allLightsOff()}
-            disabled={!midiState.activeOutputId || midiState.activeOutputId === '__none__'}
-          >
-            <VolumeX size={16} aria-hidden="true" />
-            Zgaś diody
+          <button type="button" className="btn btn--sm" onClick={onClose}>
+            Zamknij
           </button>
         </div>
 
-        <div className="midi-dialog__grid">
-          <div className="field">
-            <label className="field__label" htmlFor="midi-in-select">
+        <hr className="hrule" />
+
+        {/* Hairline-Bounded Acoustic Channel Routing Schematic (ZERO nested card box!) */}
+        <div className="midi-schematic">
+          <div className="midi-ch">
+            <span className="midi-ch__label midi-ch__label--steel">
+              Kanał {settings.leftChannel} — lewa ręka
+            </span>
+            <span className="midi-ch__desc">Diody akompaniamentu basowego (CC7 = 0)</span>
+          </div>
+
+          <span className="vrule" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={handleTestLeds}
+            disabled={!midiState.supported || testingLed}
+            aria-busy={testingLed}
+          >
+            {testingLed ? testNoteLabel || 'Testowanie…' : 'Testuj diody LED'}
+          </button>
+
+          <span className="vrule" aria-hidden="true" />
+
+          <div className="midi-ch midi-ch--right">
+            <span className="midi-ch__label midi-ch__label--brass">
+              Kanał {settings.rightChannel} — prawa ręka
+            </span>
+            <span className="midi-ch__desc">Diody melodii wiodącej (CC11 = 0)</span>
+          </div>
+        </div>
+
+        <hr className="hrule" />
+
+        {/* Port Selectors */}
+        <div className="midi-ports-grid">
+          <div className="field-group" style={{ gap: 6 }}>
+            <label className="field-label field-label--sub" htmlFor="midi-in-select">
               Wejście MIDI (gra z klawiszy)
             </label>
             <select
               id="midi-in-select"
-              className="select"
+              className="select select--ebony"
+              style={{ height: 40, fontSize: 14 }}
               value={midiState.activeInputId}
               onChange={(e) => casioMidi.selectInput(e.target.value)}
-              disabled={midiState.inputs.length === 0}
             >
               {midiState.inputs.length === 0 ? (
-                <option value="">Brak wykrytych wejść</option>
+                <option value="">Brak wykrytych portów wejściowych</option>
               ) : (
                 midiState.inputs.map((inp) => (
                   <option key={inp.id} value={inp.id}>
@@ -169,17 +178,18 @@ export default function MidiModal({
             </select>
           </div>
 
-          <div className="field">
-            <label className="field__label" htmlFor="midi-out-select">
-              Wyjście MIDI (podświetlanie diod LED)
+          <div className="field-group" style={{ gap: 6 }}>
+            <label className="field-label field-label--sub" htmlFor="midi-out-select">
+              Wyjście MIDI (podświetlanie klawiszy)
             </label>
             <select
               id="midi-out-select"
-              className="select"
+              className="select select--ebony"
+              style={{ height: 40, fontSize: 14 }}
               value={midiState.activeOutputId}
               onChange={(e) => casioMidi.selectOutput(e.target.value)}
             >
-              <option value="__none__">Wyłączone (tylko odbiór gry z keyboardu)</option>
+              <option value="__none__">Wyłączone (tylko odbiór gry)</option>
               {midiState.outputs.map((out) => (
                 <option key={out.id} value={out.id}>
                   {out.name}
@@ -189,127 +199,102 @@ export default function MidiModal({
           </div>
         </div>
 
-        <div className="field">
-          <label className="field__label" htmlFor="casio-preset-select">
-            Profil kanałów podświetlania klawiszy (Navigate Channels)
-          </label>
-          <select
-            id="casio-preset-select"
-            className="select"
-            value={settings.preset}
-            onChange={(e) => casioMidi.updateSettings({ preset: e.target.value })}
-          >
-            <option value="casio_lk280">Casio LK-280 zalecany (Lewa Ch 3, Prawa Ch 4)</option>
-            <option value="channel_1">Kanał 1 (wszystkie diody na jednym kanale)</option>
-            <option value="custom">Własne kanały (wybór ręczny 1 do 16)</option>
-          </select>
-          <span className="field__help">
-            Fabrycznie Casio LK-280 zapala diody prawej ręki na kanale 4 i lewej na kanale 3.
-          </span>
+        {/* Hairline-Separated Toggle Switches */}
+        <div className="midi-toggles">
+          <div className="midi-toggle-row">
+            <span>Zapalaj fizyczne diody LED klawiszy podczas gry</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.keyLightingEnabled)}
+              className="toggle-switch"
+              onClick={() => casioMidi.updateSettings({ keyLightingEnabled: !settings.keyLightingEnabled })}
+            >
+              <span className="toggle-switch__knob" aria-hidden="true" />
+            </button>
+          </div>
+
+          <hr className="hrule" />
+
+          <div className="midi-toggle-row">
+            <span>Ciche diody (wycisza automatyczny dźwięk z Casio na kanałach 3 i 4)</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.silentLights)}
+              className="toggle-switch"
+              onClick={() => casioMidi.updateSettings({ silentLights: !settings.silentLights })}
+            >
+              <span className="toggle-switch__knob" aria-hidden="true" />
+            </button>
+          </div>
+
+          <hr className="hrule" />
+
+          <div className="midi-toggle-row midi-toggle-row--muted">
+            <span>Wycisz syntezator przeglądarki (używaj wyłącznie głośników Casio)</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(synthMuted)}
+              className="toggle-switch"
+              onClick={() => onToggleSynthMuted(!synthMuted)}
+            >
+              <span className="toggle-switch__knob" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        {settings.preset === 'custom' && (
-          <div className="midi-dialog__grid">
-            <div className="field">
-              <label className="field__label" htmlFor="ch-left">
-                Kanał lewej ręki (1 do 16)
-              </label>
-              <input
-                id="ch-left"
-                type="number"
-                min={1}
-                max={16}
-                className="input mono"
-                value={settings.leftChannel}
-                onChange={(e) => casioMidi.updateSettings({ leftChannel: Number(e.target.value) || 3 })}
-              />
-            </div>
-            <div className="field">
-              <label className="field__label" htmlFor="ch-right">
-                Kanał prawej ręki (1 do 16)
-              </label>
-              <input
-                id="ch-right"
-                type="number"
-                min={1}
-                max={16}
-                className="input mono"
-                value={settings.rightChannel}
-                onChange={(e) => casioMidi.updateSettings({ rightChannel: Number(e.target.value) || 4 })}
-              />
-            </div>
+        {/* Lookahead Slider */}
+        <div className="midi-lookahead">
+          <div className="midi-lookahead__head">
+            <label htmlFor="lookahead-range">Wyprzedzenie podświetlania LED w trybie rytmicznym</label>
+            <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: 'var(--at-brass)' }}>
+              {settings.lookaheadMs} ms
+            </span>
           </div>
-        )}
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={settings.keyLightingEnabled}
-            onChange={(e) => casioMidi.updateSettings({ keyLightingEnabled: e.target.checked })}
-          />
-          <span>Zapalaj fizyczne diody LED klawiszy na Casio LK-280</span>
-        </label>
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={settings.silentLights}
-            onChange={(e) => casioMidi.updateSettings({ silentLights: e.target.checked })}
-          />
-          <span>
-            Ciche diody (CC7=0 i CC11=0 na kanałach 3 i 4 — zalecane, aby keyboard zapalał LED bez automatycznego
-            grania dźwięków)
-          </span>
-        </label>
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={settings.sendAudioToCasio}
-            onChange={(e) => casioMidi.updateSettings({ sendAudioToCasio: e.target.checked })}
-          />
-          <span>Odtwarzaj dźwięk demonstracyjny i akompaniament przez głośniki Casio (Kanał 1)</span>
-        </label>
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={synthMuted}
-            onChange={(e) => onToggleSynthMuted(e.target.checked)}
-          />
-          <span>Wycisz syntezator w przeglądarce (używaj wyłącznie wbudowanego brzmienia Casio)</span>
-        </label>
-
-        <div className="field">
-          <label className="field__label" htmlFor="lookahead-range">
-            Wyprzedzenie podświetlania w trybie rytmicznym: <span className="mono">{settings.lookaheadMs} ms</span>
-          </label>
           <input
             id="lookahead-range"
             type="range"
             min={0}
             max={250}
             step={25}
-            className="range-input"
+            className="atelier-range"
+            style={{
+              width: '100%',
+              background: `linear-gradient(to right, var(--at-brass) ${Math.round(((settings.lookaheadMs || 0) / 250) * 100)}%, var(--at-active) ${Math.round(((settings.lookaheadMs || 0) / 250) * 100)}%)`,
+            }}
             value={settings.lookaheadMs}
             onChange={(e) => casioMidi.updateSettings({ lookaheadMs: Number(e.target.value) })}
           />
         </div>
 
-        <ol className="midi-dialog__steps">
-          <li>Podłącz kabel USB-B (drukarkowy) z gniazda USB-HOST Casio LK-280 do komputera i włącz klawiaturę.</li>
-          <li>Upewnij się, że na panelu Casio LK-280 włączona jest funkcja podświetlania klawiszy (przycisk KEY LIGHTING).</li>
-          <li>Jeśli wolisz brzmienie fortepianu z przeglądarki bez podwójnego dźwięku, wyłącz Local Control w menu FUNCTION na Casio lub ścisz pokrętło Volume na klawiaturze.</li>
-        </ol>
-      </div>
-
-      <div className="midi-dialog__foot">
-        <span className="song-cell-sub">
-          Możesz też ćwiczyć bez kabla myszką lub klawiaturą komputera (klawisze Z do M oraz Q do P).
-        </span>
-        <button type="button" className="btn" onClick={onClose}>
-          Gotowe
-        </button>
+        {/* Footer Actions & Keyboard Fallback Hint */}
+        <div className="midi-sheet__foot">
+          <div className="midi-sheet__foot-left">
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => {
+                pianoSynth.unlock();
+                casioMidi.connect();
+              }}
+              disabled={!midiState.supported}
+            >
+              Odśwież porty USB
+            </button>
+            <button
+              type="button"
+              className="btn btn--danger-ghost btn--sm"
+              onClick={() => casioMidi.allLightsOff()}
+            >
+              Zgaś wszystkie diody
+            </button>
+          </div>
+          <span className="midi-sheet__hint">
+            Bez kabla możesz grać myszką lub klawiaturą komputera (Z–M, Q–P).
+          </span>
+        </div>
       </div>
     </dialog>
   );

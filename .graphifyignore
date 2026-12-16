@@ -1,0 +1,28 @@
+# Graphify ignore rules for Piano Studio
+# Keeps all source code (backend, frontend/src, tests), specs, docs, and graphify-out/memory/.
+
+# Dependencies & lockfiles
+node_modules/
+frontend/node_modules/
+frontend/package-lock.json
+
+# Build outputs
+frontend/dist/
+frontend/storybook-static/
+design/renders/
+design/*.figcraft
+
+# Python virtualenvs, caches & runtime downloads
+.venv/
+venv/
+__pycache__/
+*.pyc
+backend/data/
+backend/models/
+
+# Local tooling / screenshots
+.hallmark/
+*.log
+
+# Agent hook scripts / plugin config (operational wiring, not domain code)
+.agents/

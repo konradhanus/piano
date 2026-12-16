@@ -62,8 +62,8 @@ export const SYNTH_VOICES = [
 export const STAGE_THEMES = [
   {
     id: 'ribbon',
-    name: 'Ribbon Studio (Bursztyn)',
-    desc: 'Domyślna ciemna scena studyjna z ciepłym bursztynem.',
+    name: 'Atelier Ebony',
+    desc: 'Domyślny ciepły heban, mosiądz i stalowy błękit.',
     unlockedByDefault: true,
     rarity: 'common',
     palette: null, // uses CSS tokens directly

@@ -1,17 +1,19 @@
 /**
- * Root Application Shell for Klawisz Piano Studio.
- * Synchronizes active view with URL hash (#studio, #kurs, #utwory, #youtube),
- * manages Casio LK-280 Web MIDI connection state, curated & YouTube song libraries,
- * and beginner course progression.
+ * Root Application Shell for Piano Studio (Atelier v2 — Ritual-First 4-Destination IA).
+ * Destinations:
+ *  - Ćwicz (#studio)
+ *  - Repertuar (#utwory — Catalog + nested YouTube/Audio/MIDI Import #youtube)
+ *  - Kurs i Trener (#kurs — 7-module Syllabus + FSRS Trainer + Focused Piano Storm / Glicko-2 Arena)
+ *  - Postęp (#postep — Dedicated 3-tab Workspace: Rytuał i misje, Licznik 10 000 godzin, Brzmienia i motywy)
+ * Plus Casio LK-280 Hardware MIDI Sheet triggered from right corner of the 56px Calm Topbar.
  */
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Piano, GraduationCap, Library, AudioLines, Usb, Trophy, Flame, Snowflake, Gift, Sparkles, X } from 'lucide-react';
 import { CURATED_SONGS } from './data/songs.js';
 import { ALL_LESSONS } from './data/course.js';
 import { casioMidi } from './midi/casioMidi.js';
 import { pianoSynth } from './audio/pianoSynth.js';
-import { formatMasteryCountdown, masteryTracker } from './utils/masteryTracker.js';
+import { masteryTracker } from './utils/masteryTracker.js';
 import {
   getTodayKey,
   loadBanditState,
@@ -36,32 +38,50 @@ import {
 import { applyQuestProgress } from './retention/questEngine.js';
 import { rollMysteryDrop } from './retention/rewardEngine.js';
 import { launchConfetti } from './retention/rhythmScoring.js';
-import {
-  recordBanditFeedback,
-  selectRecoveringBanditTrigger,
-} from './retention/recommenderBandit.js';
+import { selectRecoveringBanditTrigger } from './retention/recommenderBandit.js';
 import StudioView from './views/StudioView.jsx';
 import CourseView from './views/CourseView.jsx';
 import LibraryView from './views/LibraryView.jsx';
 import YouTubeView from './views/YouTubeView.jsx';
+import ProgressView from './views/ProgressView.jsx';
 import MidiModal from './components/MidiModal.jsx';
-import MasteryModal from './components/MasteryModal.jsx';
-import RewardsModal from './components/RewardsModal.jsx';
 
-const TABS = [
-  { id: 'studio', hash: '#studio', label: 'Studio gry', Icon: Piano },
-  { id: 'kurs', hash: '#kurs', label: 'Kurs od podstaw', Icon: GraduationCap },
-  { id: 'utwory', hash: '#utwory', label: 'Biblioteka utworów', Icon: Library },
-  { id: 'youtube', hash: '#youtube', label: 'YouTube na pianino', Icon: AudioLines },
+const NAV_ITEMS = [
+  { id: 'studio', label: 'Ćwicz' },
+  { id: 'utwory', label: 'Repertuar' },
+  { id: 'kurs', label: 'Kurs i Trener' },
+  { id: 'postep', label: 'Postęp' },
 ];
 
-function readTabFromHash() {
-  const h = (window.location.hash || '#studio').replace('#', '').toLowerCase();
-  return TABS.some((t) => t.id === h) ? h : 'studio';
+function parseRouteFromHash() {
+  const raw = (window.location.hash || '#studio').replace('#', '').toLowerCase();
+  if (raw === 'youtube' || raw === 'import') {
+    return { tab: 'utwory', repertoireSub: 'import', progressTab: 'ritual' };
+  }
+  if (raw === 'postep-zegar' || raw === 'clock') {
+    return { tab: 'postep', repertoireSub: 'catalog', progressTab: 'clock' };
+  }
+  if (raw === 'postep-brzmienia' || raw === 'collection') {
+    return { tab: 'postep', repertoireSub: 'catalog', progressTab: 'collection' };
+  }
+  if (raw === 'postep') {
+    return { tab: 'postep', repertoireSub: 'catalog', progressTab: 'ritual' };
+  }
+  if (raw === 'kurs') {
+    return { tab: 'kurs', repertoireSub: 'catalog', progressTab: 'ritual' };
+  }
+  if (raw === 'utwory' || raw === 'repertuar') {
+    return { tab: 'utwory', repertoireSub: 'catalog', progressTab: 'ritual' };
+  }
+  return { tab: 'studio', repertoireSub: 'catalog', progressTab: 'ritual' };
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState(readTabFromHash);
+  const initialRoute = useMemo(parseRouteFromHash, []);
+  const [activeTab, setActiveTab] = useState(initialRoute.tab);
+  const [repertoireSub, setRepertoireSub] = useState(initialRoute.repertoireSub);
+  const [progressInitialTab, setProgressInitialTab] = useState(initialRoute.progressTab);
+
   const [prefs, setPrefs] = useState(loadPrefs);
   const [progress, setProgress] = useState(loadProgress);
   const [fsrsCards, setFsrsCards] = useState(loadFsrsCards);
@@ -71,41 +91,48 @@ export default function App() {
   const questsStateRef = useRef(questsState);
   questsStateRef.current = questsState;
   const [banditState, setBanditState] = useState(loadBanditState);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
-  const [rewardsModalOpen, setRewardsModalOpen] = useState(false);
   const [midiState, setMidiState] = useState(() => casioMidi.getSnapshot());
   const [midiModalOpen, setMidiModalOpen] = useState(false);
   const [mastery, setMastery] = useState(() => masteryTracker.getSnapshot());
-  const [masteryModalOpen, setMasteryModalOpen] = useState(false);
   const [favorites, setFavorites] = useState(loadFavorites);
   const [customCategories, setCustomCategories] = useState(loadCustomCategories);
 
-  // Default starting song: Ode to Joy (familiar, immediate joy for a beginner!)
-  const [activeSong, setActiveSong] = useState(() => CURATED_SONGS.find((s) => s.id === 'oda-do-radosci') || CURATED_SONGS[0]);
+  const [activeSong, setActiveSong] = useState(
+    () => CURATED_SONGS.find((s) => s.id === 'oda-do-radosci') || CURATED_SONGS[0]
+  );
   const [activeLesson, setActiveLesson] = useState(null);
 
   const [backendHealth, setBackendHealth] = useState(null);
   const [customSongs, setCustomSongs] = useState([]);
-  const [loadingCustom, setLoadingCustom] = useState(false);
   const [localMidis, setLocalMidis] = useState(loadLocalMidis);
 
-  // Sync URL hash navigation
-  const navigateTo = useCallback((tabId) => {
+  const navigateTo = useCallback((tabId, sub = null) => {
     setActiveTab(tabId);
-    const nextHash = `#${tabId}`;
-    if (window.location.hash !== nextHash) {
-      window.history.replaceState(null, '', nextHash);
+    if (tabId === 'utwory') {
+      const nextSub = sub || 'catalog';
+      setRepertoireSub(nextSub);
+      const nextHash = nextSub === 'import' ? '#youtube' : '#utwory';
+      if (window.location.hash !== nextHash) window.history.replaceState(null, '', nextHash);
+      return;
     }
+    if (tabId === 'postep' && sub) {
+      setProgressInitialTab(sub);
+    }
+    const nextHash = `#${tabId}`;
+    if (window.location.hash !== nextHash) window.history.replaceState(null, '', nextHash);
   }, []);
 
   useEffect(() => {
-    const onHash = () => setActiveTab(readTabFromHash());
+    const onHash = () => {
+      const r = parseRouteFromHash();
+      setActiveTab(r.tab);
+      setRepertoireSub(r.repertoireSub);
+      setProgressInitialTab(r.progressTab);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Apply initial audio preferences & unlock Web Audio on first user interaction
-  // (needed so physical USB MIDI keyboard produces sound immediately on GitHub Pages)
   useEffect(() => {
     pianoSynth.setMuted(Boolean(prefs.synthMuted));
     pianoSynth.setVolume(prefs.volume ?? 0.78);
@@ -123,12 +150,8 @@ export default function App() {
     };
   }, []);
 
-  // Subscribe to 10,000-hour Mastery Countdown Tracker
-  useEffect(() => {
-    return masteryTracker.onChange(setMastery);
-  }, []);
+  useEffect(() => masteryTracker.onChange(setMastery), []);
 
-  // Subscribe to Casio Web MIDI state and silently try connecting if browser already granted permission
   useEffect(() => {
     const unsub = casioMidi.onStateChange(setMidiState);
     if (navigator.permissions && navigator.requestMIDIAccess) {
@@ -142,7 +165,6 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Fetch backend health & saved YouTube library (skip on static hosts like GitHub Pages)
   const refreshBackendLibrary = useCallback(async () => {
     const isStaticHost =
       typeof window !== 'undefined' &&
@@ -152,7 +174,6 @@ export default function App() {
       return;
     }
 
-    setLoadingCustom(true);
     try {
       const [hRes, lRes] = await Promise.all([
         fetch('/api/health').catch(() => null),
@@ -171,8 +192,6 @@ export default function App() {
       }
     } catch {
       setBackendHealth({ ok: false });
-    } finally {
-      setLoadingCustom(false);
     }
   }, []);
 
@@ -229,7 +248,6 @@ export default function App() {
     }
   }, []);
 
-  // Sync active playing time & daily micro-goal into Daily Quests every 10s bucket
   const todayTenSecBucket = Math.floor((mastery.todaySeconds || 0) / 10);
   const todayGoalMetFlag = Boolean(mastery.habit?.todayGoalMet);
   useEffect(() => {
@@ -267,27 +285,24 @@ export default function App() {
     });
   }, []);
 
-  const handleDeleteCustomSong = useCallback(
-    async (song) => {
-      if (song.source === 'midi') {
-        setLocalMidis((prev) => {
-          const next = prev.filter((item) => item.id !== song.id);
-          saveLocalMidis(next);
-          return next;
-        });
-        return;
+  const handleDeleteCustomSong = useCallback(async (song) => {
+    if (song.source === 'midi') {
+      setLocalMidis((prev) => {
+        const next = prev.filter((item) => item.id !== song.id);
+        saveLocalMidis(next);
+        return next;
+      });
+      return;
+    }
+    try {
+      const res = await fetch(`/api/library/${encodeURIComponent(song.id)}`, { method: 'DELETE' });
+      if (res.ok) {
+        setCustomSongs((prev) => prev.filter((item) => item.id !== song.id));
       }
-      try {
-        const res = await fetch(`/api/library/${encodeURIComponent(song.id)}`, { method: 'DELETE' });
-        if (res.ok) {
-          setCustomSongs((prev) => prev.filter((item) => item.id !== song.id));
-        }
-      } catch {
-        // ignore network error
-      }
-    },
-    []
-  );
+    } catch {
+      // ignore network error
+    }
+  }, []);
 
   const handleChangeYouTubePreset = useCallback(async (songId, preset) => {
     try {
@@ -370,7 +385,6 @@ export default function App() {
     [customSongs, localMidis]
   );
 
-  // Select contextual Sleeping, Recovering Bandit re-engagement prompt once per session
   const smartTrigger = useMemo(
     () =>
       selectRecoveringBanditTrigger(banditState, {
@@ -381,38 +395,7 @@ export default function App() {
         questsState,
         glicko,
       }),
-    // Re-evaluate only when major context changes, not on every 1s clock tick
     [banditState, allAvailableSongs, progress, fsrsCards, mastery.habit?.todayGoalMet, mastery.habit?.currentStreak, questsState, glicko]
-  );
-
-  const handleBanditAction = useCallback(
-    (trigger) => {
-      if (!trigger) return;
-      const next = recordBanditFeedback(banditState, trigger.armId, 'clicked');
-      setBanditState(next);
-      saveBanditState(next);
-      setBannerDismissed(true);
-      if (trigger.action?.type === 'play_song' && trigger.action.song) {
-        handleSelectSong(trigger.action.song);
-      } else if (trigger.action?.type === 'course') {
-        navigateTo('kurs');
-      } else {
-        navigateTo('studio');
-      }
-    },
-    [banditState, handleSelectSong, navigateTo]
-  );
-
-  const handleBanditDismiss = useCallback(
-    (trigger) => {
-      if (trigger) {
-        const next = recordBanditFeedback(banditState, trigger.armId, 'dismissed');
-        setBanditState(next);
-        saveBanditState(next);
-      }
-      setBannerDismissed(true);
-    },
-    [banditState]
   );
 
   const handleToggleBrowserReminders = useCallback(async () => {
@@ -429,7 +412,7 @@ export default function App() {
         const next = { ...banditState, notificationsEnabled: true };
         setBanditState(next);
         saveBanditState(next);
-        new Notification('Klawisz — Przypomnienia aktywne', {
+        new Notification('Piano Studio — Przypomnienia aktywne', {
           body: smartTrigger?.text || 'Codzienne 5 minut gry buduje trwałą pamięć mięśniową!',
         });
       }
@@ -450,122 +433,72 @@ export default function App() {
     setMidiModalOpen(true);
   }, [midiState.supported, midiState.permissionState]);
 
+  const streakDays = mastery.habit?.currentStreak || 0;
+
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">
         Przejdź do treści
       </a>
 
+      {/* 56px Calm Atelier Topbar — 1:1 with All 10 Designs */}
       <header className="topbar">
         <div className="topbar__inner">
           <a
             href="#studio"
             className="brand"
-            aria-label="Klawisz: strona główna studia gry"
+            aria-label="Piano Studio: strona główna studia gry"
             onClick={(e) => {
               e.preventDefault();
               navigateTo('studio');
             }}
           >
-            <span className="brand__mark" aria-hidden="true">
-              <Piano size={16} aria-hidden="true" />
-            </span>
-            <span className="brand__name">Klawisz</span>
+            Piano Studio
           </a>
 
-          <nav className="nav-tabs" aria-label="Główna nawigacja">
-            {TABS.map(({ id, label, Icon }) => (
+          <nav className="nav-links" aria-label="Główna nawigacja">
+            {NAV_ITEMS.map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
-                className="nav-tab"
+                className="nav-link"
                 aria-current={activeTab === id ? 'page' : undefined}
-                onClick={() => navigateTo(id)}
+                onClick={() => navigateTo(id, id === 'utwory' ? 'catalog' : null)}
               >
-                <Icon size={15} aria-hidden="true" />
-                <span>{label}</span>
+                {label}
               </button>
             ))}
           </nav>
 
-          <div className="topbar__actions">
+          <div className="topbar__right">
             <button
               type="button"
-              className={`streak-pill ${
-                mastery.habit?.todayGoalMet
-                  ? 'streak-pill--done'
-                  : mastery.habit?.streakAtRisk
-                  ? 'streak-pill--risk'
-                  : ''
-              }`}
-              onClick={() => setMasteryModalOpen(true)}
-              aria-label={`Seria ${mastery.habit?.currentStreak || 0} dni, cel dzienny ${mastery.habit?.dailyGoalPct || 0}%`}
-              title={`Seria: ${mastery.habit?.currentStreak || 0} dni · Siła nawyku EMA: ${mastery.habit?.habitStrength || 0}% · Cel dzienny: ${mastery.habit?.dailyGoalPct || 0}% · Zamrożenia: ${mastery.habit?.streakFreezes ?? 1}`}
+              className="topbar__streak"
+              onClick={() => navigateTo('postep', 'ritual')}
+              aria-label={`Seria ${streakDays} dni — otwórz widok Postęp`}
             >
-              <span className="goal-ring" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="20" height="20">
-                  <circle className="goal-ring__bg" cx="12" cy="12" r="9.5" />
-                  <circle
-                    className="goal-ring__fill"
-                    cx="12"
-                    cy="12"
-                    r="9.5"
-                    strokeDasharray="59.69"
-                    strokeDashoffset={59.69 * (1 - (mastery.habit?.dailyGoalPct || 0) / 100)}
-                  />
-                </svg>
-                <Flame size={11} className="goal-ring__icon" />
-              </span>
-              <span className="streak-pill__val mono num">{mastery.habit?.currentStreak || 0}</span>
-              {(mastery.habit?.streakFreezes || 0) > 0 && (
-                <span className="streak-pill__freeze mono num" title="Dostępne Zamrożenia Serii">
-                  <Snowflake size={11} aria-hidden="true" />
-                  {mastery.habit.streakFreezes}
-                </span>
-              )}
+              <span className="topbar__streak-num">{streakDays}</span>
+              <span className="topbar__streak-lbl">dni serii</span>
             </button>
+
+            <span className="vrule" aria-hidden="true" />
 
             <button
               type="button"
-              className="btn btn--sm btn--quiet btn--icon"
-              onClick={() => setRewardsModalOpen(true)}
-              aria-label="Kolekcja brzmień, motywów i dropów PRD"
-              title={`Kolekcja i Dropy PRD (${(rewards?.unlockedVoices?.length || 1) + (rewards?.unlockedThemes?.length || 1)}/11)`}
-            >
-              <Gift size={16} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
-            </button>
-
-            <button
-              type="button"
-              className={`mastery-pill ${mastery.isCounting ? 'mastery-pill--active' : ''}`}
-              onClick={() => setMasteryModalOpen(true)}
-              aria-label={`Licznik Mistrzowski 10 000 godzin: pozostało ${formatMasteryCountdown(mastery.remainingSeconds)}`}
-              title="Licznik Mistrzowski 10 000 h — odlicza podczas gry, ile pozostało do zostania Mistrzem Pianina"
-            >
-              <span
-                className={`mastery-dot ${mastery.isCounting ? 'mastery-dot--active' : ''}`}
-                aria-hidden="true"
-              />
-              <Trophy size={14} aria-hidden="true" className="mastery-pill__icon" />
-              <span className="mastery-pill__time mono num">
-                {formatMasteryCountdown(mastery.remainingSeconds)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`midi-pill ${midiState.isConnected ? 'midi-pill--connected' : ''}`}
+              className="topbar__midi"
               onClick={handleOpenMidiModal}
               aria-label="Ustawienia połączenia USB MIDI Casio LK-280"
             >
-              <span className="midi-led" aria-hidden="true" />
-              <Usb size={15} aria-hidden="true" />
-              <span className="midi-pill__text">
+              <span
+                className={`status-dot ${midiState.isConnected ? 'status-dot--sage' : ''}`}
+                aria-hidden="true"
+              />
+              <span>
                 {midiState.isConnected
                   ? midiState.isCasio
-                    ? 'Casio LK-280 połączone'
-                    : midiState.connectedName.slice(0, 22)
-                  : 'Podłącz Casio LK-280'}
+                    ? 'Casio LK-280'
+                    : midiState.connectedName.slice(0, 20)
+                  : 'Casio LK-280'}
               </span>
             </button>
           </div>
@@ -574,38 +507,14 @@ export default function App() {
 
       <main
         id="main"
-        className={`main-content ${activeTab === 'studio' ? 'main-content--studio' : ''}`}
+        className={`main-content ${
+          activeTab === 'studio'
+            ? 'main-content--studio'
+            : activeTab === 'postep'
+            ? 'main-content--progress'
+            : ''
+        }`}
       >
-        {!bannerDismissed && smartTrigger && (
-          <div className="bandit-banner" role="region" aria-label="Inteligentna sugestia ćwiczenia">
-            <div className="bandit-banner__body">
-              <span className="bandit-tag">
-                <Sparkles size={11} aria-hidden="true" />
-                {smartTrigger.tag}
-              </span>
-              <span className="bandit-banner__text">{smartTrigger.text}</span>
-            </div>
-            <div className="bandit-banner__actions">
-              <button
-                type="button"
-                className="btn btn--sm btn--primary"
-                onClick={() => handleBanditAction(smartTrigger)}
-              >
-                {smartTrigger.ctaLabel}
-              </button>
-              <button
-                type="button"
-                className="btn btn--sm btn--quiet btn--icon"
-                onClick={() => handleBanditDismiss(smartTrigger)}
-                aria-label="Zamknij podpowiedź"
-                title="Zamknij (algorytm Recovering Bandit da temu komunikatowi odpocząć)"
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        )}
-
         {activeTab === 'studio' && (
           <StudioView
             song={activeSong}
@@ -614,8 +523,7 @@ export default function App() {
             prefs={prefs}
             onUpdatePrefs={handleUpdatePrefs}
             midiState={midiState}
-            onOpenMidiModal={handleOpenMidiModal}
-            onOpenLibrary={() => navigateTo('utwory')}
+            onOpenLibrary={() => navigateTo('utwory', 'catalog')}
             onSelectSong={handleSelectSong}
             allSongs={allAvailableSongs}
             glickoRating={glicko?.rating || 1200}
@@ -628,13 +536,47 @@ export default function App() {
             onFsrsUpdated={setFsrsCards}
             rewards={rewards}
             onRewardsUpdated={handleRewardsUpdated}
-            onOpenRewardsModal={() => setRewardsModalOpen(true)}
             questsState={questsState}
             onQuestEvent={handleQuestEvent}
             isFavorite={favorites.includes(activeSong?.id)}
             onToggleFavorite={() => handleToggleFavorite(activeSong?.id)}
             mastery={mastery}
-            onOpenMasteryModal={() => setMasteryModalOpen(true)}
+          />
+        )}
+
+        {activeTab === 'utwory' && repertoireSub === 'catalog' && (
+          <LibraryView
+            curatedSongs={CURATED_SONGS}
+            customSongs={customSongs}
+            localMidis={localMidis}
+            progress={progress}
+            fsrsCards={fsrsCards}
+            glickoRating={glicko?.rating || 1200}
+            onSelectSong={handleSelectSong}
+            onDeleteCustomSong={handleDeleteCustomSong}
+            onOpenImport={() => navigateTo('utwory', 'import')}
+            favorites={favorites}
+            onToggleFavorite={handleToggleFavorite}
+            customCategories={customCategories}
+            onCreateCategory={handleCreateCategory}
+            onDeleteCategory={handleDeleteCategory}
+            onToggleSongInCategory={handleToggleSongInCategory}
+          />
+        )}
+
+        {activeTab === 'utwory' && repertoireSub === 'import' && (
+          <YouTubeView
+            backendHealth={backendHealth}
+            customSongs={customSongs}
+            localMidis={localMidis}
+            onSongCreated={(newSong) => {
+              setCustomSongs((prev) => [newSong, ...prev.filter((s) => s.id !== newSong.id)]);
+            }}
+            onAddLocalMidi={handleAddLocalMidi}
+            onPlaySong={handleSelectSong}
+            onDeleteSong={handleDeleteCustomSong}
+            onRefreshLibrary={refreshBackendLibrary}
+            onBackToCatalog={() => navigateTo('utwory', 'catalog')}
           />
         )}
 
@@ -651,38 +593,19 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'utwory' && (
-          <LibraryView
-            curatedSongs={CURATED_SONGS}
-            customSongs={customSongs}
-            localMidis={localMidis}
-            loadingCustom={loadingCustom}
-            progress={progress}
-            fsrsCards={fsrsCards}
-            glickoRating={glicko?.rating || 1200}
-            onSelectSong={handleSelectSong}
-            onAddLocalMidi={handleAddLocalMidi}
-            onDeleteCustomSong={handleDeleteCustomSong}
-            onGoToYouTube={() => navigateTo('youtube')}
-            favorites={favorites}
-            onToggleFavorite={handleToggleFavorite}
-            customCategories={customCategories}
-            onCreateCategory={handleCreateCategory}
-            onDeleteCategory={handleDeleteCategory}
-            onToggleSongInCategory={handleToggleSongInCategory}
-          />
-        )}
-
-        {activeTab === 'youtube' && (
-          <YouTubeView
-            backendHealth={backendHealth}
-            customSongs={customSongs}
-            onSongCreated={(newSong) => {
-              setCustomSongs((prev) => [newSong, ...prev.filter((s) => s.id !== newSong.id)]);
-            }}
-            onPlaySong={handleSelectSong}
-            onDeleteSong={handleDeleteCustomSong}
-            onRefreshLibrary={refreshBackendLibrary}
+        {activeTab === 'postep' && (
+          <ProgressView
+            key={progressInitialTab}
+            initialTab={progressInitialTab}
+            mastery={mastery}
+            questsState={questsState}
+            rewards={rewards}
+            activeVoice={prefs.synthVoice || 'acoustic'}
+            activeTheme={prefs.stageTheme || 'ribbon'}
+            onSelectVoice={(voiceId) => handleUpdatePrefs({ synthVoice: voiceId })}
+            onSelectTheme={(themeId) => handleUpdatePrefs({ stageTheme: themeId })}
+            notificationsEnabled={Boolean(banditState?.notificationsEnabled)}
+            onToggleNotifications={handleToggleBrowserReminders}
           />
         )}
       </main>
@@ -697,25 +620,6 @@ export default function App() {
           handleUpdatePrefs({ synthMuted: muted });
         }}
         notation={prefs.notation}
-      />
-
-      <MasteryModal
-        open={masteryModalOpen}
-        onClose={() => setMasteryModalOpen(false)}
-        mastery={mastery}
-        questsState={questsState}
-        notificationsEnabled={Boolean(banditState?.notificationsEnabled)}
-        onToggleNotifications={handleToggleBrowserReminders}
-      />
-
-      <RewardsModal
-        open={rewardsModalOpen}
-        onClose={() => setRewardsModalOpen(false)}
-        rewards={rewards}
-        activeVoice={prefs.synthVoice || 'acoustic'}
-        activeTheme={prefs.stageTheme || 'ribbon'}
-        onSelectVoice={(voiceId) => handleUpdatePrefs({ synthVoice: voiceId })}
-        onSelectTheme={(themeId) => handleUpdatePrefs({ stageTheme: themeId })}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-name: Deploy Klawisz to GitHub Pages
+name: Deploy Piano Studio to GitHub Pages
 
 on:
   push:

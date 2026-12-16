@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
-title Klawisz - Studio nauki gry na pianinie (Casio LK-280)
+title Piano Studio - Nauka gry na pianinie (Casio LK-280)
 cd /d "%~dp0"
 
 echo.
 echo  =========================================================
-echo    Klawisz - Nauka gry na pianinie dla Casio LK-280
+echo    Piano Studio - Nauka gry na pianinie dla Casio LK-280
 echo  =========================================================
 echo.
 echo  Uruchamianie serwera lokalnego (http://localhost:8765)...

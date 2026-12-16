@@ -64,7 +64,7 @@ def _meta_text(meta_type: int, text: str) -> bytes:
 def notes_to_casio_midi(
     notes: Iterable[Mapping[str, Any]],
     bpm: float = 110.0,
-    title: str = "Klawisz Arrangement",
+    title: str = "Piano Studio Arrangement",
     tpq: int = 480,
 ) -> bytes:
     """Convert song note dicts into a Casio LK-280 compatible Format 1 MIDI byte string."""

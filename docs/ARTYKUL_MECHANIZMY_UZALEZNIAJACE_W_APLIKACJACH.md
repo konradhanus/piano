@@ -10,7 +10,7 @@ Większość aplikacji edukacyjnych upada nie dlatego, że ma słabą treść, l
 
 Tymczasem produkty takie jak **Duolingo**, **osu!**, **Lichess**, **Monkeytype**, **Anki**, **Habitica** czy **X/Twitter** rozwiązały ten problem za pomocą precyzyjnej **inżynierii pętli behawioralnych**. Co najciekawsze: większość algorytmów stojących za ich retencją nie jest żadną tajemnicą — ich matematyczne fundamenty zostały opublikowane w recenzowanych pracach naukowych (ACL, KDD, *Science*, *Neuron*, *Econometrica*) oraz udostępnione jako kod open-source na GitHubie.
 
-W tym artykule rozkładam na czynniki pierwsze **8 najsilniejszych mechanizmów retencyjnych i nawykowych**, tłumaczę stojącą za nimi neuronaukę i matematykę, a następnie pokazuję, jak wszystkie osiem wdrożyłem **w 100% po stronie klienta (bez serwera, na GitHub Pages)** w otwartej aplikacji webowej do nauki gry na pianinie [**Klawisz**](https://konradhanus.github.io/piano/) (dla klawiatury Casio LK-280 USB MIDI).
+W tym artykule rozkładam na czynniki pierwsze **8 najsilniejszych mechanizmów retencyjnych i nawykowych**, tłumaczę stojącą za nimi neuronaukę i matematykę, a następnie pokazuję, jak wszystkie osiem wdrożyłem **w 100% po stronie klienta (bez serwera, na GitHub Pages)** w otwartej aplikacji webowej do nauki gry na pianinie [**Piano Studio**](https://konradhanus.github.io/piano/) (dla klawiatury Casio LK-280 USB MIDI).
 
 ---
 
@@ -37,7 +37,7 @@ $$R(t, S) = \left(1 + \frac{19}{81} \cdot \frac{t}{S}\right)^{-0.5}$$
 
 Dla $t = S$ prawdopodobieństwo przypomnienia wynosi dokładnie **90%**. Powtórka w tym punkcie daje największy przyrost stabilności przy najmniejszym wysiłku.
 
-### Jak działa to w kodzie (Klawisz)
+### Jak działa to w kodzie (Piano Studio)
 W module [`fsrsEngine.js`](../frontend/src/retention/fsrsEngine.js) każdy utwór, lekcja kursu, pojedynczy klawisz i akord ma własną kartę FSRS. W bibliotece utworów pojawia się półka **„Do odświeżenia dziś”** pokazująca spadające paski pamięci, a w Trenerze klawiatury losowe `Math.random()` zastąpiono inteligentną kolejką podsuwającą najpierw najsłabsze i „rdzewiejące” akordy.
 
 * **Źródła open-source:** [`open-spaced-repetition/ts-fsrs`](https://github.com/open-spaced-repetition/ts-fsrs) · [`duolingo/halflife-regression`](https://github.com/duolingo/halflife-regression)
@@ -59,7 +59,7 @@ Zamiast opierać się wyłącznie na odległym liczniku *10 000 godzin* i kruchy
    $$m = 0{,}5^{1/13} \approx 0{,}94808, \qquad s_t = s_{t-1} \cdot m + v_t \cdot (1 - m)$$
    Po 30 dniach regularnej gry siła nawyku sięga ~80%, po 60 dniach ~96%, a jeden opuszczony dzień jedynie delikatnie obniża wynik zamiast zerować postęp. Uzupełnia to **365-dniowa heatmapa aktywności** (znana z GitHuba i dodatku Anki *Review Heatmap*).
 
-### Jak działa to w kodzie (Klawisz)
+### Jak działa to w kodzie (Piano Studio)
 Silnik [`habitEngine.js`](../frontend/src/retention/habitEngine.js) zasila pierścień celu dziennego i licznik serii w pasku górnym oraz pełny panel z roczną heatmapą w [`MasteryModal.jsx`](../frontend/src/components/MasteryModal.jsx).
 
 * **Źródła open-source:** [`iSoron/uhabits`](https://github.com/iSoron/uhabits) (`Score.kt`) · [`TiltTek/progression`](https://github.com/TiltTek/progression) · [`glutanimate/review-heatmap`](https://github.com/glutanimate/review-heatmap)
@@ -76,7 +76,7 @@ $$\text{Score} = \text{round}\Big(\big(500\,000 \cdot \text{comboProgress} + 500
 
 Podniesienie dokładności do **piątej potęgi ($\text{Accuracy}^5$)** sprawia, że przeskok z 85% na 99% nie jest liniową różnicą +14%, lecz skokiem o ponad **250 000 punktów**. Gracz czuje potężną nagrodę za dopracowanie utworu do perfekcji.
 
-### Jak działa to w kodzie (Klawisz)
+### Jak działa to w kodzie (Piano Studio)
 [`rhythmScoring.js`](../frontend/src/retention/rhythmScoring.js) oraz scena Canvas [`FallingNotesStage.jsx`](../frontend/src/studio/FallingNotesStage.jsx) wprowadzają:
 * **Okna czasowe w milisekundach** ze *StepMania* (`IDEALNIE ≤55 ms`, `ŚWIETNIE ≤115 ms`, `WCZEŚNIE/PÓŹNO`) wyświetlane nad klawiszem.
 * **Tryb FEVER (25×) i OVERDRIVE (50×)** — złota poświata, gęstsze iskry i mnożnik do `×4`.
@@ -97,7 +97,7 @@ Podniesienie dokładności do **piątej potęgi ($\text{Accuracy}^5$)** sprawia,
   Stałą $C$ dobiera się numerycznie (bisekcją) tak, by długoterminowa średnia wynosiła np. 32% ($C \approx 0{,}1277$), z twardą gwarancją (*Hard Pity*) w 6. próbie.
 * **Mechanizm Habitica (`randomDrop.js`):** Odświeżenie zaniedbanego utworu FSRS lub wysoka ranga S/SS podbija szansę dropu, a **dzienny limit (Daily Cap = 3)** zapobiega wypaleniu i tworzy ekscytację na kolejny dzień.
 
-### Jak działa to w kodzie (Klawisz)
+### Jak działa to w kodzie (Piano Studio)
 [`rewardEngine.js`](../frontend/src/retention/rewardEngine.js) po ukończeniu utworu (≥70%) losuje przez PRD „Złote Dropy”: **6 unikalnych brzmień syntezatora Web Audio** (*Koncertowy Steinway*, *Fender Rhodes*, *Barokowy Klawesyn*, *Warm Pad*, *8-bit Chiptune* w [`pianoSynth.js`](../frontend/src/audio/pianoSynth.js)), **5 motywów wizualnych sceny Canvas**, odznaki i dodatkowe tokeny Zamrożenia Serii — z jawnym paskiem postępu PRD w [`RewardsModal.jsx`](../frontend/src/components/RewardsModal.jsx).
 
 * **Źródła open-source:** [`lxsmnsyc/PRD`](https://github.com/lxsmnsyc/PRD) · [`Kangaroux/go-prd`](https://github.com/Kangaroux/go-prd) · [`HabitRPG/habitica`](https://github.com/HabitRPG/habitica)
@@ -110,7 +110,7 @@ Podniesienie dokładności do **piątej potęgi ($\text{Accuracy}^5$)** sprawia,
 * **Teoria Przepływu / Flow (Csíkszentmihályi, 1990):** Najgłębsze zaangażowanie (utrata poczucia czasu) występuje w wąskim korytarzu, gdzie poziom trudności wyzwania nieznacznie przewyższa bieżące umiejętności.
 * **System Glicko-2 (Mark E. Glickman, 2001/2012):** Rozwinięcie klasycznego rankingu Elo o niepewność oceny (**Rating Deviation**, $\text{RD}$) i zmienność formy (**Volatility**, $\sigma$). Używany w Lichess nie tylko do oceny graczy, lecz także do **kalibrowania trudności zadań treningowych**.
 
-### Jak działa to w kodzie (Klawisz)
+### Jak działa to w kodzie (Piano Studio)
 [`glicko2Engine.js`](../frontend/src/retention/glicko2Engine.js) implementuje pełny algorytm Marka Glickmana (z iteracją Illinoisa dla $\sigma'$, zweryfikowany testem jednostkowym na oficjalnym przykładzie numerycznym z publikacji autora). W [`CourseView.jsx`](../frontend/src/views/CourseView.jsx) zasila dwa tryby wzorowane na **Lichess Puzzle Storm & Streak**:
 * **⚡ Burza 2 min:** Sprint z bonusem `+5 s` za serię 5 trafień i rosnącymi koszykami trudności (`950 → 2000 ELO`).
 * **🔥 Seria bez błędu:** Wspinaczka od białych klawiszy do akordów septymowych i jazzowych — jeden błąd kończy podejście i prowokuje natychmiastowe *„Jeszcze jedna runda!”*.
@@ -125,7 +125,7 @@ Podniesienie dokładności do **piątej potęgi ($\text{Accuracy}^5$)** sprawia,
 * **Projektowanie bez tarcia (Frictionless Micro-Loops):** Jedną z tajemnic fenomenalnej retencji **Monkeytype** jest funkcja *„Practice Missed Words”* — jedno kliknięcie natychmiast zamienia porażkę w precyzyjny mikro-trening.
 * **Dynamic Difficulty Adjustment (DDA):** Gdy pętla ćwiczeniowa sama przyspiesza po czystym przejściu i zwalnia po potknięciu, użytkownik nie musi odrywać rąk od klawiatury, żeby sterować suwakami — pozostaje w nieprzerwanym stanie **Flow**.
 
-### Jak działa to w kodzie (Klawisz)
+### Jak działa to w kodzie (Piano Studio)
 [`practiceDdaEngine.js`](../frontend/src/retention/practiceDdaEngine.js) rejestruje dokładne znaczniki czasowe błędów na osi czasu, wyszukuje metodą okna przesuwnego najgęstszy 2–3 taktowy klaster pomyłek i wystawia przycisk **1-klik „Przećwicz trudny fragment (takt X–Y · 70%)”**. Włączony tryb **Auto-Tempo Flow** automatycznie podnosi tempo o `+5%` po każdym przejściu `≥95%` (aż do 100%+) lub zwalnia o `-5%` przy `<75%`.
 
 * **Źródła open-source:** [`monkeytypegame/monkeytype`](https://github.com/monkeytypegame/monkeytype) · [`arrakh/ArrDDA`](https://github.com/arrakh/ArrDDA)
@@ -138,7 +138,7 @@ Podniesienie dokładności do **piątej potęgi ($\text{Accuracy}^5$)** sprawia,
 * **Efekt Zeigarnika (Bluma Zeigarnik, 1927, *Psychologische Forschung*):** Zadania rozpoczęte i przerwane przed ukończeniem utrzymują aktywne napięcie poznawcze w pamięci roboczej i są zapamiętywane znacznie silniej niż zadania domknięte. Widok paska *„68 / 80 trafionych nut — brakuje jeszcze 12!”* tuż po zakończeniu utworu niemal automatycznie uruchamia kolejną próbę.
 * **Skuteczność grywalizacji w nauce (Sailer & Homner, 2020, *Educational Psychology Review*):** Systematyczna metaanaliza wykazała statystycznie istotny, pozytywny wpływ grywalizacji na efekty poznawcze, motywacyjne i behawioralne — najsilniejszy wtedy, gdy punkty i misje są połączone z realnym postępem umiejętności, a nie pustym „nabijaniem licznika”.
 
-### Jak działa to w kodzie (Klawisz)
+### Jak działa to w kodzie (Piano Studio)
 [`questEngine.js`](../frontend/src/retention/questEngine.js) generuje deterministycznie (na podstawie daty `YYYY-MM-DD`) **3 stopniowane misje dnia** (łatwa rozgrzewka *Endowed Progress* → precyzja → nawyk), nalicza XP na płynnej krzywej kwadratowej, wyświetla komunikat Zeigarnika na ekranie ukończenia w [`StudioView.jsx`](../frontend/src/views/StudioView.jsx), a za komplet `3/3` przyznaje gwarantowany **Złoty Drop PRD**.
 
 * **Źródła open-source:** [`gami-fied/gami.fied`](https://github.com/gami-fied/gami.fied) · [`ActiDoo/gamification-engine`](https://github.com/ActiDoo/gamification-engine)
@@ -155,7 +155,7 @@ Podniesienie dokładności do **piątej potęgi ($\text{Accuracy}^5$)** sprawia,
      $$\hat{U}_a = \left(\frac{\alpha_a}{\alpha_a + \beta_a} + c\sqrt{\frac{\ln(N + 2)}{\alpha_a + \beta_a}}\right) \cdot \left(1 - 0{,}85\,e^{-\Delta t_a / \tau_{\text{rec}}}\right)$$
   3. uczy się na bieżąco z kliknięć ($\alpha_a \mathrel{+}= 1$) i zamknięć ($\beta_a \mathrel{+}= 0{,}6$).
 
-### Jak działa to w kodzie (Klawisz)
+### Jak działa to w kodzie (Piano Studio)
 [`recommenderBandit.js`](../frontend/src/retention/recommenderBandit.js) łączy:
 * **Lokalny Ranker utworów (wzór X-Algorithm)** ważący pilność FSRS, bliskość 3★ (*Near-Miss*), dopasowanie trudności (*Flow*) i ulubione, z **karą za powtarzalność kategorii (Diversity Penalty)** — napędzający sekcję *„Polecane dla Ciebie na teraz”* oraz przycisk *„Następny idealny utwór”* po zakończeniu gry.
 * **Sleeping, Recovering Bandit** sterujący inteligentnym, jednowierszowym banerem kontekstowym oraz opcjonalnymi (opt-in) powiadomieniami przeglądarki.
@@ -168,7 +168,7 @@ Podniesienie dokładności do **piątej potęgi ($\text{Accuracy}^5$)** sprawia,
 
 Te same równania — RPE, Variable Ratio, Loss Aversion i Multi-Armed Bandits — można wykorzystać na dwa skrajnie różne sposoby:
 
-| Wymiar | Ciemne wzorce (Dark Patterns / kasyna / infinite scroll) | Etyczna inżynieria nawyku (np. Klawisz / Anki / Lichess) |
+| Wymiar | Ciemne wzorce (Dark Patterns / kasyna / infinite scroll) | Etyczna inżynieria nawyku (np. Piano Studio / Anki / Lichess) |
 | :--- | :--- | :--- |
 | **Cel sesji** | Maksymalizacja czasu ekranowego bez trwałej wartości | Krótki mikro-cel (5 min) budujący realną umiejętność |
 | **Porażka / przerwa** | Płatny wykup żyć, manipulacja poczuciem winy | **EMA Siła Nawyku** + darmowe **Zamrożenie Serii** |
@@ -214,7 +214,7 @@ Gdy mechanizmy „uzależniające” pracują **po stronie użytkownika**, pomag
 
 ---
 
-## Mapa implementacji w projekcie Klawisz
+## Mapa implementacji w projekcie Piano Studio
 
 | # | Mechanizm | Specyfikacja | Silnik (kod JS) |
 | :-: | :--- | :--- | :--- |

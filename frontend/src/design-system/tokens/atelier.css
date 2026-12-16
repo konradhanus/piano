@@ -1,0 +1,538 @@
+/* Hallmark · component: Piano Studio Design System · genre: warm-editorial · theme: Steinway Ebony · states: 8 · contrast: pass · v2.0.0 */
+
+:root {
+  color-scheme: dark;
+
+  /* ── Warm Steinway Ebony & Walnut Neutrals (zero pure black or pure white) ── */
+  --at-stage: #0d0c0a;
+  --at-ebony: #131210;
+  --at-walnut: #1b1916;
+  --at-keybed: #23201c;
+  --at-active: #2d2924;
+  --at-rule: #2d2924;
+  --at-edge: #3e3932;
+  --at-edge-hi: #564f46;
+
+  /* ── Warm Ivory & Felt Ink (APCA-checked) ── */
+  --at-ivory: #eeebe4;
+  --at-felt: #aca59a;
+  --at-muted: #8a8277;
+
+  /* ── Single Restrained Accent (<5% viewport footprint) ── */
+  --at-brass: #d99b38;
+  --at-brass-hi: #e6ae50;
+  --at-brass-soft: #2c2212;
+  --at-brass-ink: #171108;
+
+  /* ── Domain-Strict Acoustic & Hardware Signals (zero violet) ── */
+  --at-steel: #5e97ab;
+  --at-steel-soft: #16242a;
+  --at-steel-ink: #0c171b;
+  --at-sage: #5ea67d;
+  --at-sage-1: #243a2e;
+  --at-sage-2: #355e47;
+  --at-sage-3: #488261;
+  --at-sage-soft: #15261d;
+  --at-sage-ink: #0b1911;
+  --at-vermilion: #cc5952;
+  --at-vermilion-key: #a8423b;
+  --at-vermilion-soft: #2b1716;
+
+  /* ── Physical Piano Keyboard Surfaces ── */
+  --at-key-white: #e8e4dc;
+  --at-key-white-ink: #575148;
+  --at-key-black: #191714;
+  --at-key-black-ink: #aca59a;
+  --at-led-ring: #eeebe4;
+
+  /* ── Theme Swatch Preview Tokens ── */
+  --at-swatch-hall-base: #3a241a;
+  --at-swatch-hall-rh: #e6c387;
+  --at-swatch-hall-lh: #7ea9ba;
+  --at-swatch-night-base: #1f2533;
+  --at-swatch-night-rh: #e07a9a;
+  --at-swatch-night-lh: #5ec4d6;
+
+  /* ── Semantic Aliases ── */
+  --ds-bg-stage: var(--at-stage);
+  --ds-bg-canvas: var(--at-ebony);
+  --ds-bg-well: var(--at-walnut);
+  --ds-bg-surface: var(--at-keybed);
+  --ds-bg-active: var(--at-active);
+  --ds-border-rule: var(--at-rule);
+  --ds-border-control: var(--at-edge);
+  --ds-border-focus: var(--at-brass);
+  --ds-text-primary: var(--at-ivory);
+  --ds-text-secondary: var(--at-felt);
+  --ds-text-muted: var(--at-muted);
+
+  /* ── 4px Spatial Scale ── */
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+  --ds-space-12: 48px;
+  --ds-space-16: 64px;
+
+  /* ── Radii ── */
+  --ds-radius-1: 4px;
+  --ds-radius-2: 6px;
+  --ds-radius-3: 8px;
+  --ds-radius-4: 12px;
+  --ds-radius-full: 9999px;
+
+  /* ── Typography (Concert Instrument Pairing) ── */
+  --ds-font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --ds-font-sans: "Nunito Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --ds-font-mono: "JetBrains Mono", "Liberation Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* ── Motion ── */
+  --ds-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-dur-fast: 120ms;
+  --ds-dur-med: 200ms;
+}
+
+.ds-root,
+.ds-root * {
+  box-sizing: border-box;
+}
+
+.ds-root {
+  font-family: var(--ds-font-sans);
+  color: var(--ds-text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ds-serif {
+  font-family: var(--ds-font-serif);
+  letter-spacing: -0.01em;
+}
+
+.ds-mono {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-focusable:focus-visible {
+  outline: 2px solid var(--ds-border-focus);
+  outline-offset: 2px;
+}
+
+/* ── Structural Hairlines & Surface Ladder ── */
+
+.ds-hrule {
+  width: 100%;
+  height: 1px;
+  border: 0;
+  margin: 0;
+  background: var(--ds-border-rule);
+}
+
+.ds-vrule {
+  width: 1px;
+  height: 24px;
+  background: var(--ds-border-rule);
+  flex-shrink: 0;
+}
+
+.ds-well {
+  border-radius: var(--ds-radius-3);
+  background: var(--ds-bg-well);
+  color: var(--ds-text-primary);
+  padding: var(--ds-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.ds-sheet {
+  border-radius: var(--ds-radius-4);
+  background: var(--ds-bg-surface);
+  color: var(--ds-text-primary);
+  border: 1px solid var(--ds-border-control);
+  padding: var(--ds-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+/* ══ ATOMS ══════════════════════════════════════════════════════════════ */
+
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  font-family: var(--ds-font-sans);
+  font-weight: 500;
+  border-radius: var(--ds-radius-2);
+  border: 1px solid var(--ds-border-control);
+  background: transparent;
+  color: var(--ds-text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease-out),
+    border-color var(--ds-dur-fast) var(--ds-ease-out),
+    color var(--ds-dur-fast) var(--ds-ease-out);
+}
+.ds-btn:hover:not(:disabled) {
+  background: var(--ds-bg-surface);
+  border-color: var(--at-edge-hi);
+}
+.ds-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ds-btn--sm { min-height: 32px; padding: 0 var(--ds-space-3); font-size: 13px; }
+.ds-btn--md { min-height: 36px; padding: 0 var(--ds-space-4); font-size: 14px; }
+.ds-btn--lg { min-height: 44px; padding: 0 var(--ds-space-5); font-size: 14px; }
+.ds-btn--icon { width: 36px; padding: 0; }
+.ds-btn--icon.ds-btn--sm { width: 32px; }
+
+.ds-btn--primary {
+  background: var(--at-brass);
+  border-color: var(--at-brass);
+  color: var(--at-brass-ink);
+  font-weight: 700;
+}
+.ds-btn--primary:hover:not(:disabled) {
+  background: var(--at-brass-hi);
+  border-color: var(--at-brass-hi);
+}
+
+.ds-btn--quiet {
+  background: transparent;
+  border-color: var(--ds-border-control);
+  color: var(--ds-text-primary);
+}
+.ds-btn--quiet:hover:not(:disabled) {
+  background: var(--ds-bg-surface);
+  border-color: var(--at-edge-hi);
+}
+
+.ds-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ds-text-secondary);
+}
+.ds-btn--ghost:hover:not(:disabled) {
+  background: var(--ds-bg-well);
+  color: var(--ds-text-primary);
+}
+
+.ds-btn--danger {
+  background: transparent;
+  border-color: transparent;
+  color: var(--at-vermilion);
+}
+.ds-btn--danger:hover:not(:disabled) {
+  background: var(--at-vermilion-soft);
+}
+
+/* Status Indicators (dot + calm text, zero pill soup) */
+.ds-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ds-text-primary);
+  white-space: nowrap;
+}
+.ds-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--at-muted);
+}
+.ds-dot--sage { background: var(--at-sage); }
+.ds-dot--brass { background: var(--at-brass); }
+.ds-dot--steel { background: var(--at-steel); }
+.ds-dot--vermilion { background: var(--at-vermilion); }
+
+/* Inputs */
+.ds-field { display: flex; flex-direction: column; gap: var(--ds-space-2); }
+.ds-field__label { font-size: 13px; font-weight: 500; color: var(--ds-text-secondary); }
+.ds-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: 40px;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-2);
+  background: var(--ds-bg-well);
+  color: var(--ds-text-primary);
+  border: 1px solid var(--ds-border-control);
+  transition: border-color var(--ds-dur-fast) var(--ds-ease-out);
+}
+.ds-input-wrap:focus-within { border-color: var(--at-brass); }
+.ds-input-wrap--error { border-color: var(--at-vermilion); }
+.ds-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ds-text-primary);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.ds-input::placeholder { color: var(--ds-text-muted); }
+.ds-field__help { font-size: 12px; color: var(--ds-text-muted); }
+.ds-field__help--error { color: var(--at-vermilion); }
+
+/* Toggle Switch */
+.ds-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-4);
+  cursor: pointer;
+}
+.ds-toggle {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: var(--ds-radius-full);
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-bg-active);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease-out),
+    border-color var(--ds-dur-fast) var(--ds-ease-out);
+}
+.ds-toggle--on {
+  background: var(--at-sage);
+  border-color: var(--at-sage);
+}
+.ds-toggle__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--at-felt);
+  transition: transform var(--ds-dur-fast) var(--ds-ease-out),
+    background-color var(--ds-dur-fast) var(--ds-ease-out);
+}
+.ds-toggle--on .ds-toggle__thumb {
+  transform: translateX(18px);
+  background: var(--at-ivory);
+}
+
+/* Slider */
+.ds-slider-wrap { display: flex; align-items: center; gap: var(--ds-space-3); width: 100%; }
+.ds-slider {
+  flex: 1;
+  appearance: none;
+  height: 4px;
+  border-radius: var(--ds-radius-1);
+  background: var(--ds-bg-active);
+  outline: none;
+  cursor: pointer;
+}
+.ds-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--at-ivory);
+  border: 2px solid var(--at-brass);
+  cursor: pointer;
+}
+
+/* Progress Bar (hairline 4px instrument meter) */
+.ds-progress {
+  width: 100%;
+  height: 4px;
+  border-radius: var(--ds-radius-1);
+  background: var(--ds-bg-active);
+  overflow: hidden;
+}
+.ds-progress__fill {
+  height: 100%;
+  border-radius: var(--ds-radius-1);
+  transform-origin: left center;
+  transition: transform var(--ds-dur-med) var(--ds-ease-out);
+}
+.ds-progress__fill--brass { background: var(--at-brass); }
+.ds-progress__fill--sage { background: var(--at-sage); }
+.ds-progress__fill--steel { background: var(--at-steel); }
+.ds-progress__fill--vermilion { background: var(--at-vermilion); }
+
+/* Piano Key Atom */
+.ds-pkey {
+  position: relative;
+  border-radius: 0 0 var(--ds-radius-1) var(--ds-radius-1);
+  border: 1px solid var(--at-stage);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: var(--ds-space-2);
+  cursor: pointer;
+  user-select: none;
+  transition: transform var(--ds-dur-fast) var(--ds-ease-out),
+    background-color var(--ds-dur-fast) var(--ds-ease-out);
+}
+.ds-pkey:active { transform: translateY(2px); }
+.ds-pkey--white { width: 44px; height: 116px; background: var(--at-key-white); color: var(--at-key-white-ink); }
+.ds-pkey--black { width: 28px; height: 70px; background: var(--at-key-black); color: var(--at-key-black-ink); border-color: var(--ds-border-rule); }
+.ds-pkey--right { background: var(--at-brass); color: var(--at-brass-ink); }
+.ds-pkey--left { background: var(--at-steel); color: var(--at-steel-ink); }
+.ds-pkey--hit { background: var(--at-sage); color: var(--at-sage-ink); }
+.ds-pkey--error { background: var(--at-vermilion-key); color: var(--at-ivory); }
+.ds-pkey__led {
+  position: absolute;
+  top: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--at-vermilion);
+  border: 1px solid var(--at-led-ring);
+}
+
+/* ══ MOLECULES ══════════════════════════════════════════════════════════ */
+
+.ds-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1);
+  border-radius: var(--ds-radius-2);
+  background: var(--ds-bg-canvas);
+  color: var(--ds-text-primary);
+}
+.ds-seg__btn {
+  border: none;
+  border-radius: var(--ds-radius-1);
+  padding: var(--ds-space-1) var(--ds-space-3);
+  background: transparent;
+  color: var(--ds-text-secondary);
+  font-family: var(--ds-font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease-out),
+    color var(--ds-dur-fast) var(--ds-ease-out);
+}
+.ds-seg__btn[aria-pressed="true"] {
+  background: var(--ds-bg-surface);
+  color: var(--ds-text-primary);
+  font-weight: 600;
+}
+
+.ds-hairline-stats {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-6);
+  flex-wrap: wrap;
+}
+.ds-stat-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+}
+.ds-stat-col__label {
+  font-size: 12px;
+  color: var(--ds-text-muted);
+}
+.ds-stat-col__value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ds-space-2);
+}
+
+.ds-gallery-item {
+  border-radius: var(--ds-radius-3);
+  background: var(--ds-bg-well);
+  color: var(--ds-text-primary);
+  border: 1px solid var(--ds-border-rule);
+  padding: var(--ds-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+.ds-gallery-item--active {
+  background: var(--ds-bg-surface);
+  border-color: var(--ds-border-control);
+}
+.ds-gallery-item--locked {
+  background: var(--ds-bg-canvas);
+}
+
+/* ══ ORGANISMS ══════════════════════════════════════════════════════════ */
+
+.ds-topbar {
+  height: 56px;
+  padding: 0 var(--ds-space-8);
+  background: var(--ds-bg-canvas);
+  color: var(--ds-text-primary);
+  border-bottom: 1px solid var(--ds-border-rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-4);
+}
+.ds-nav-link {
+  position: relative;
+  padding: var(--ds-space-2) 0;
+  border: none;
+  background: transparent;
+  color: var(--ds-text-secondary);
+  font-family: var(--ds-font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--ds-dur-fast) var(--ds-ease-out);
+}
+.ds-nav-link:hover {
+  color: var(--ds-text-primary);
+}
+.ds-nav-link[aria-current="page"] {
+  color: var(--ds-text-primary);
+  font-weight: 600;
+}
+.ds-nav-link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  background: var(--at-brass);
+  border-radius: var(--ds-radius-1);
+}
+
+.ds-dock {
+  background: var(--ds-bg-well);
+  color: var(--ds-text-primary);
+  border-radius: var(--ds-radius-3);
+  padding: var(--ds-space-3) var(--ds-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-btn,
+  .ds-input-wrap,
+  .ds-toggle,
+  .ds-toggle__thumb,
+  .ds-progress__fill,
+  .ds-pkey,
+  .ds-seg__btn,
+  .ds-nav-link {
+    transition: none;
+  }
+  .ds-pkey:active {
+    transform: none;
+  }
+}

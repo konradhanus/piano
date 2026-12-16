@@ -1,0 +1,452 @@
+{
+  ".github/workflows/deploy-pages.yml": {
+    "mtime": 1797417938.0145054,
+    "seen": 1797418037.862131,
+    "ast_hash": "1200daeb5b8a9f040b2bc571b9d37629",
+    "semantic_hash": ""
+  },
+  "backend/arranger.py": {
+    "mtime": 1797176027.849434,
+    "seen": 1797411891.8607337,
+    "ast_hash": "71e48a7905eb9bea22985a7f5e8810ff",
+    "semantic_hash": "71e48a7905eb9bea22985a7f5e8810ff"
+  },
+  "backend/midi_writer.py": {
+    "mtime": 1797417928.5513473,
+    "seen": 1797418037.862131,
+    "ast_hash": "7019ea46d0060783e8d069a0f2d26907",
+    "semantic_hash": ""
+  },
+  "backend/server.py": {
+    "mtime": 1797417928.3488762,
+    "seen": 1797418037.862131,
+    "ast_hash": "84f71d3f055bc6ff2121fa845cf8a032",
+    "semantic_hash": ""
+  },
+  "backend/transcriber.py": {
+    "mtime": 1797176097.6345358,
+    "seen": 1797411891.8607337,
+    "ast_hash": "aa1c46b964301761fd8de37d0577d4f5",
+    "semantic_hash": "aa1c46b964301761fd8de37d0577d4f5"
+  },
+  "frontend/package.json": {
+    "mtime": 1797417927.9264917,
+    "seen": 1797418037.862131,
+    "ast_hash": "4459a2fdf296f55ee962c4a4b51a982e",
+    "semantic_hash": ""
+  },
+  "frontend/src/App.jsx": {
+    "mtime": 1797418793.297387,
+    "seen": 1797419146.1083477,
+    "ast_hash": "454076b36b0bfffb1f2b429aa21c6c57",
+    "semantic_hash": ""
+  },
+  "frontend/src/audio/pianoSynth.js": {
+    "mtime": 1797361240.9282537,
+    "seen": 1797411891.8607337,
+    "ast_hash": "78e34e9f3d12d08a361dfe49abd0ebbe",
+    "semantic_hash": "78e34e9f3d12d08a361dfe49abd0ebbe"
+  },
+  "frontend/src/components/MasteryModal.jsx": {
+    "mtime": 1797361670.0199778,
+    "seen": 1797411891.8607337,
+    "ast_hash": "faf296823128f998f9939ecc8dbc51e9",
+    "semantic_hash": "faf296823128f998f9939ecc8dbc51e9"
+  },
+  "frontend/src/components/MidiModal.jsx": {
+    "mtime": 1797418939.3527603,
+    "seen": 1797419146.1083477,
+    "ast_hash": "f1293f6920775bc7a82a298b3fd83edc",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/QuestsBar.jsx": {
+    "mtime": 1797361551.159874,
+    "seen": 1797411891.8607337,
+    "ast_hash": "a7c5e861591b00bb8947c8337f120f05",
+    "semantic_hash": "a7c5e861591b00bb8947c8337f120f05"
+  },
+  "frontend/src/components/RewardsModal.jsx": {
+    "mtime": 1797361241.5779212,
+    "seen": 1797411891.8607337,
+    "ast_hash": "4434779fb5be04279b848b526e64dc18",
+    "semantic_hash": "4434779fb5be04279b848b526e64dc18"
+  },
+  "frontend/src/data/course.js": {
+    "mtime": 1797176532.207938,
+    "seen": 1797411891.8607337,
+    "ast_hash": "5ff5e9b93b133f050759d048c8c3f128",
+    "semantic_hash": "5ff5e9b93b133f050759d048c8c3f128"
+  },
+  "frontend/src/data/polishCarols.js": {
+    "mtime": 1797271437.9224753,
+    "seen": 1797411891.8607337,
+    "ast_hash": "ee6ecae608a0298e45393eb5505e419e",
+    "semantic_hash": "ee6ecae608a0298e45393eb5505e419e"
+  },
+  "frontend/src/data/songBuilder.js": {
+    "mtime": 1797176531.8778644,
+    "seen": 1797411891.8607337,
+    "ast_hash": "571cddbe2788d3710e678a1f6d003fd2",
+    "semantic_hash": "571cddbe2788d3710e678a1f6d003fd2"
+  },
+  "frontend/src/data/songs.js": {
+    "mtime": 1797271438.0762842,
+    "seen": 1797411891.8607337,
+    "ast_hash": "805fa553dcecb0392e42d404f833db14",
+    "semantic_hash": "805fa553dcecb0392e42d404f833db14"
+  },
+  "frontend/src/main.jsx": {
+    "mtime": 1797176791.9964724,
+    "seen": 1797411891.8607337,
+    "ast_hash": "67dc6efc410027d5abeba2ab694c1dc6",
+    "semantic_hash": "67dc6efc410027d5abeba2ab694c1dc6"
+  },
+  "frontend/src/midi/casioMidi.js": {
+    "mtime": 1797361020.2456913,
+    "seen": 1797411891.8607337,
+    "ast_hash": "f05b25393662ccb8399569d4e9bde106",
+    "semantic_hash": "f05b25393662ccb8399569d4e9bde106"
+  },
+  "frontend/src/midi/midiParser.js": {
+    "mtime": 1797176181.2569458,
+    "seen": 1797411891.8607337,
+    "ast_hash": "74116963d7372e0e1ddba3f0a5c6d746",
+    "semantic_hash": "74116963d7372e0e1ddba3f0a5c6d746"
+  },
+  "frontend/src/retention/fsrsEngine.js": {
+    "mtime": 1797360751.068663,
+    "seen": 1797411891.8607337,
+    "ast_hash": "412c736ba51cbe09a18e224f7ce5f82c",
+    "semantic_hash": "412c736ba51cbe09a18e224f7ce5f82c"
+  },
+  "frontend/src/retention/glicko2Engine.js": {
+    "mtime": 1797361340.443696,
+    "seen": 1797411891.8607337,
+    "ast_hash": "642b866f33c847ef0cb5eaec5143207c",
+    "semantic_hash": "642b866f33c847ef0cb5eaec5143207c"
+  },
+  "frontend/src/retention/habitEngine.js": {
+    "mtime": 1797360864.404872,
+    "seen": 1797411891.8607337,
+    "ast_hash": "b04a73e6779f7195b4bf18a974eb5e34",
+    "semantic_hash": "b04a73e6779f7195b4bf18a974eb5e34"
+  },
+  "frontend/src/retention/practiceDdaEngine.js": {
+    "mtime": 1797361446.8508534,
+    "seen": 1797411891.8607337,
+    "ast_hash": "f4968e7f5416062c5ab123a597d9795a",
+    "semantic_hash": "f4968e7f5416062c5ab123a597d9795a"
+  },
+  "frontend/src/retention/questEngine.js": {
+    "mtime": 1797361530.6485598,
+    "seen": 1797411891.8607337,
+    "ast_hash": "453e26e6f3aad4183f9a9b0d9f86bba4",
+    "semantic_hash": "453e26e6f3aad4183f9a9b0d9f86bba4"
+  },
+  "frontend/src/retention/recommenderBandit.js": {
+    "mtime": 1797361630.1906905,
+    "seen": 1797411891.8607337,
+    "ast_hash": "e575a847e8d83884f6c4f889fc18bd0d",
+    "semantic_hash": "e575a847e8d83884f6c4f889fc18bd0d"
+  },
+  "frontend/src/retention/rewardEngine.js": {
+    "mtime": 1797418305.0532515,
+    "seen": 1797419146.1083477,
+    "ast_hash": "72e64b40adec30c384acc7a277ac3565",
+    "semantic_hash": ""
+  },
+  "frontend/src/retention/rhythmScoring.js": {
+    "mtime": 1797360996.7232175,
+    "seen": 1797411891.8607337,
+    "ast_hash": "ef00d7337c1e5aaec6248e2b09f563f1",
+    "semantic_hash": "ef00d7337c1e5aaec6248e2b09f563f1"
+  },
+  "frontend/src/studio/FallingNotesStage.jsx": {
+    "mtime": 1797418488.7144089,
+    "seen": 1797419146.1083477,
+    "ast_hash": "ecff62df7029018ba73b03414281212d",
+    "semantic_hash": ""
+  },
+  "frontend/src/styles/app.css": {
+    "mtime": 1797419001.087467,
+    "seen": 1797419146.1083477,
+    "ast_hash": "36aaa22d82c496ff58e21100f9528745",
+    "semantic_hash": ""
+  },
+  "frontend/src/styles/base.css": {
+    "mtime": 1797418169.0898905,
+    "seen": 1797419146.1083477,
+    "ast_hash": "53f5c0c0b6caf17143ea61b97d31959f",
+    "semantic_hash": ""
+  },
+  "frontend/src/styles/retention.css": {
+    "mtime": 1797418295.9144938,
+    "seen": 1797419146.1083477,
+    "ast_hash": "f488c91b876fa84481fb1b3c511c4987",
+    "semantic_hash": ""
+  },
+  "frontend/src/styles/tokens.css": {
+    "mtime": 1797418168.8731596,
+    "seen": 1797419146.1083477,
+    "ast_hash": "6a8edae7f247ab00e4bee176e3c09d5b",
+    "semantic_hash": ""
+  },
+  "frontend/src/utils/masteryTracker.js": {
+    "mtime": 1797360895.5046694,
+    "seen": 1797411891.8607337,
+    "ast_hash": "e1f96a56adafe407add591f9526d988e",
+    "semantic_hash": "e1f96a56adafe407add591f9526d988e"
+  },
+  "frontend/src/utils/musicTheory.js": {
+    "mtime": 1797176180.9312408,
+    "seen": 1797411891.8607337,
+    "ast_hash": "2b4cde637da729226756a7beade9cf2e",
+    "semantic_hash": "2b4cde637da729226756a7beade9cf2e"
+  },
+  "frontend/src/utils/storage.js": {
+    "mtime": 1797361649.7692957,
+    "seen": 1797411891.8607337,
+    "ast_hash": "40e42d02b3811ee4b1b43c90d2f838ff",
+    "semantic_hash": "40e42d02b3811ee4b1b43c90d2f838ff"
+  },
+  "frontend/src/views/CourseView.jsx": {
+    "mtime": 1797418938.8713868,
+    "seen": 1797419146.1083477,
+    "ast_hash": "c28132414061b818fd3601fadbb89846",
+    "semantic_hash": ""
+  },
+  "frontend/src/views/LibraryView.jsx": {
+    "mtime": 1797418938.3859012,
+    "seen": 1797419146.1093473,
+    "ast_hash": "f458ad7422e7a472595dd9e3b138529b",
+    "semantic_hash": ""
+  },
+  "frontend/src/views/StudioView.jsx": {
+    "mtime": 1797419001.3113651,
+    "seen": 1797419146.1093473,
+    "ast_hash": "b067963035848aeb6422f498104ec129",
+    "semantic_hash": ""
+  },
+  "frontend/src/views/YouTubeView.jsx": {
+    "mtime": 1797418938.641354,
+    "seen": 1797419146.1093473,
+    "ast_hash": "b3181022cdd6387705ea588d26d17660",
+    "semantic_hash": ""
+  },
+  "frontend/tests/retention.test.mjs": {
+    "mtime": 1797361684.6532056,
+    "seen": 1797411891.8607337,
+    "ast_hash": "58ee8546208fe3e6934da30388f903d2",
+    "semantic_hash": "58ee8546208fe3e6934da30388f903d2"
+  },
+  "frontend/vite.config.js": {
+    "mtime": 1797269388.2867298,
+    "seen": 1797411891.8607337,
+    "ast_hash": "4a0f3303d8c9417d4beaa210e5ebd5da",
+    "semantic_hash": "4a0f3303d8c9417d4beaa210e5ebd5da"
+  },
+  "README.md": {
+    "mtime": 1797417937.620213,
+    "seen": 1797418037.862131,
+    "ast_hash": "4905ccb90d63cda39d73a374b4394b5d",
+    "semantic_hash": ""
+  },
+  "docs/ARTYKUL_MECHANIZMY_UZALEZNIAJACE_W_APLIKACJACH.md": {
+    "mtime": 1797417949.941412,
+    "seen": 1797418037.862131,
+    "ast_hash": "13beba0061746a40743adc36831a08db",
+    "semantic_hash": ""
+  },
+  "docs/specs/01-fsrs-spaced-repetition.md": {
+    "mtime": 1797360750.8410804,
+    "seen": 1797411891.8607337,
+    "ast_hash": "40aad9790704a21dee534568a373356b",
+    "semantic_hash": "40aad9790704a21dee534568a373356b"
+  },
+  "docs/specs/02-streak-ema-heatmap.md": {
+    "mtime": 1797360864.174026,
+    "seen": 1797411891.8607337,
+    "ast_hash": "18dd718481b347d93fb01b1e327a772e",
+    "semantic_hash": "18dd718481b347d93fb01b1e327a772e"
+  },
+  "docs/specs/03-scorev2-fever-led-wave.md": {
+    "mtime": 1797360996.5131762,
+    "seen": 1797411891.8607337,
+    "ast_hash": "607ec505ef7eae960beb12b71ad6cb37",
+    "semantic_hash": "607ec505ef7eae960beb12b71ad6cb37"
+  },
+  "docs/specs/04-prd-drops-unlockables.md": {
+    "mtime": 1797361197.6047719,
+    "seen": 1797411891.8607337,
+    "ast_hash": "62bd1675e0d603461f2bd2ed12156215",
+    "semantic_hash": "62bd1675e0d603461f2bd2ed12156215"
+  },
+  "docs/specs/05-piano-storm-glicko2.md": {
+    "mtime": 1797361340.2265227,
+    "seen": 1797411891.8607337,
+    "ast_hash": "77b73314b3e75f71459c56ecc6bfeb68",
+    "semantic_hash": "77b73314b3e75f71459c56ecc6bfeb68"
+  },
+  "docs/specs/06-weak-spot-loop-flow-dda.md": {
+    "mtime": 1797361446.6368995,
+    "seen": 1797411891.8607337,
+    "ast_hash": "0936c609a3893d2b583ca6da4dac9392",
+    "semantic_hash": "0936c609a3893d2b583ca6da4dac9392"
+  },
+  "docs/specs/07-daily-quests-zeigarnik.md": {
+    "mtime": 1797361530.4376292,
+    "seen": 1797411891.8607337,
+    "ast_hash": "16f74e0de755970fcffd29c252de675f",
+    "semantic_hash": "16f74e0de755970fcffd29c252de675f"
+  },
+  "docs/specs/08-smart-recommender-bandit.md": {
+    "mtime": 1797361629.9591844,
+    "seen": 1797411891.8607337,
+    "ast_hash": "b98fe062a029afdc746dc0e89ba44543",
+    "semantic_hash": "b98fe062a029afdc746dc0e89ba44543"
+  },
+  "frontend/index.html": {
+    "mtime": 1797418168.6581106,
+    "seen": 1797419146.1093473,
+    "ast_hash": "b59a684c95ac8d421b000859990c19cc",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_090516_1b81f651_jak_dziala_architektura_i_pamiec_konwersacji_proje.md": {
+    "mtime": 1797411916.1481552,
+    "seen": 1797411921.083325,
+    "ast_hash": "c3b64487adeb0f29d37c1a7c5eca39bc",
+    "semantic_hash": ""
+  },
+  "frontend/.storybook/main.js": {
+    "mtime": 1797413033.923286,
+    "seen": 1797413327.427892,
+    "ast_hash": "ce9b308e3917f296f9695e8e2ea7d8c9",
+    "semantic_hash": ""
+  },
+  "frontend/.storybook/preview.jsx": {
+    "mtime": 1797414855.731583,
+    "seen": 1797415094.3316638,
+    "ast_hash": "cbacdc7475dff7ed6d02301028e9e406",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/atoms/Atoms.stories.jsx": {
+    "mtime": 1797414950.5360544,
+    "seen": 1797415094.3316638,
+    "ast_hash": "a09529130f43e313a28588fdf4b45a97",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/atoms/index.jsx": {
+    "mtime": 1797414914.795426,
+    "seen": 1797415094.3316638,
+    "ast_hash": "16dc37a5f5a8e114e5a780cc24683cc9",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/index.js": {
+    "mtime": 1797417951.9498608,
+    "seen": 1797418037.862131,
+    "ast_hash": "f55f3fd7fb2462261c10c0cfefbbbb05",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/molecules/Molecules.stories.jsx": {
+    "mtime": 1797415057.1443024,
+    "seen": 1797415094.3316638,
+    "ast_hash": "bcafb08d4351bdb2ffab48ca3f0d2f72",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/molecules/index.jsx": {
+    "mtime": 1797414915.1679084,
+    "seen": 1797415094.3316638,
+    "ast_hash": "585b9314301d396c8d941b034ddabd59",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/organisms/Organisms.stories.jsx": {
+    "mtime": 1797414950.9438093,
+    "seen": 1797415094.3316638,
+    "ast_hash": "4f5d156f00c0650935010dc7340d3598",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/organisms/index.jsx": {
+    "mtime": 1797417950.3071856,
+    "seen": 1797418037.862131,
+    "ast_hash": "fee04e215ed21e19a900f407e8c3d192",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/templates/Templates.stories.jsx": {
+    "mtime": 1797414951.1425526,
+    "seen": 1797415094.3316638,
+    "ast_hash": "03643922d4245cf52b1f7302419560de",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/tokens/Foundations.stories.jsx": {
+    "mtime": 1797417951.1242602,
+    "seen": 1797418037.862131,
+    "ast_hash": "bbd5afee80f8b98b60db58e7ca4df868",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/tokens/tokens.js": {
+    "mtime": 1797417951.5255744,
+    "seen": 1797418037.862131,
+    "ast_hash": "f9e66c2bbf93a138cf04a99c81284834",
+    "semantic_hash": ""
+  },
+  "design/HEAD_OF_DESIGN_AUDIT.md": {
+    "mtime": 1797412055.5249107,
+    "seen": 1797413327.427892,
+    "ast_hash": "e34f50f789dc097a2d1263a6497e3b8e",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_092841_b4e72e09_jaki_design_system_wybrano_i_jaka_jest_architektur.md": {
+    "mtime": 1797413321.7310462,
+    "seen": 1797413327.427892,
+    "ast_hash": "cbf9f2f8a5d50730437a248bdcbbbbb3",
+    "semantic_hash": ""
+  },
+  "frontend/src/design-system/tokens/atelier.css": {
+    "mtime": 1797417950.7176182,
+    "seen": 1797418037.862131,
+    "ast_hash": "453283d1df3f2968a527d75b3abc1f25",
+    "semantic_hash": ""
+  },
+  "design/NO_SLOP_IA_DESIGN_SPEC.md": {
+    "mtime": 1797417939.0469775,
+    "seen": 1797418037.862131,
+    "ast_hash": "0d5466e29d5a032a7e992b0237674a76",
+    "semantic_hash": ""
+  },
+  "frontend/.storybook/preview-head.html": {
+    "mtime": 1797414855.5350156,
+    "seen": 1797415094.3316638,
+    "ast_hash": "9c10161f8d123fd5242052403eaa67b9",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_095811_68110b4e_klawisz_atelier_v2_anti_ai_slop_design_system__rit.md": {
+    "mtime": 1797415091.6919868,
+    "seen": 1797415094.3316638,
+    "ast_hash": "e75fe82cd6327caba4201f081bded955",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/conv_20261216_9483b86c.md": {
+    "mtime": 1797419181.4078097,
+    "seen": 1797419184.1785047,
+    "ast_hash": "73f4098c79e2c0acaae45de632b51ab5",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_104711_9b8b323a_brand_rename__klawisz____piano_studio_across_entir.md": {
+    "mtime": 1797418031.957493,
+    "seen": 1797418037.862131,
+    "ast_hash": "5e3f3cea268e8af36772f91e6e9e37d3",
+    "semantic_hash": ""
+  },
+  "frontend/src/views/ProgressView.jsx": {
+    "mtime": 1797418939.1133585,
+    "seen": 1797419146.1093473,
+    "ast_hash": "cb5f6f9cc0bf54e6fd3cabc19b8640c4",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_110538_ffbca067_implemented_piano_studio_atelier_v2_1_1_across_all.md": {
+    "mtime": 1797419138.9745574,
+    "seen": 1797419146.1093473,
+    "ast_hash": "569b175ddbb5db42da78ff83af02bdb4",
+    "semantic_hash": ""
+  }
+}

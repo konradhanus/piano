@@ -1,13 +1,9 @@
 /**
- * Beginner-to-Intermediate Structured Piano Course (7 Modules, 21 Lessons)
- * plus Interactive Casio LK-280 Trainer powered by:
- *  - FSRS Spaced Repetition (Notes & Chords)
- *  - Mark Glickman Glicko-2 Live Skill Rating
- *  - Lichess-style "Burza 2 min" (Piano Storm) & "Seria bez błędu" (Piano Streak)
+ * Screens 05 & 06: Structured Piano Course Syllabus (7 Modules, 21 Lessons) + Recessed Walnut FSRS Trainer
+ * and Full-Width Distraction-Free Piano Storm 2:00 / Glicko-2 Arena (1:1 Piano Studio Atelier v2).
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { CheckCircle2, Play, Sparkles, ArrowRight, Brain, Zap, Flame, RotateCcw, Trophy } from 'lucide-react';
 import { COURSE_MODULES, ALL_LESSONS } from '../data/course.js';
 import { TRAINER_CHORDS, midiToNoteName } from '../utils/musicTheory.js';
 import { casioMidi } from '../midi/casioMidi.js';
@@ -23,18 +19,13 @@ import {
 import {
   PIANO_CHALLENGES,
   createDefaultGlickoState,
-  getGlickoTier,
   getLadderTargetRating,
   pickChallengeForRating,
   updateGlicko2,
 } from '../retention/glicko2Engine.js';
 import { launchConfetti } from '../retention/rhythmScoring.js';
 
-const SINGLE_TRAINER_NOTES = [
-  53, 55, 57, 59,             // F3..B3 (inside mini-keys & Casio)
-  60, 62, 64, 65, 67, 69, 71, // C4..B4
-  72,                         // C5
-];
+const SINGLE_TRAINER_NOTES = [53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72];
 
 const MINI_WHITE_KEYS = [
   { midi: 53, lbl: 'F3' },
@@ -51,7 +42,6 @@ const MINI_WHITE_KEYS = [
   { midi: 72, lbl: 'C5' },
 ];
 
-// Positioned accurately between white key boundaries (12 white keys -> each 8.333%)
 const MINI_BLACK_KEYS = [
   { midi: 54, leftPct: 8.33, lbl: 'F#3' },
   { midi: 56, leftPct: 16.66, lbl: 'G#3' },
@@ -76,19 +66,20 @@ export default function CourseView({
   onStartLesson,
 }) {
   const gState = glicko || createDefaultGlickoState();
-  const [trainerMode, setTrainerMode] = useState('notes'); // 'notes' | 'chords' | 'storm' | 'streak'
+  const [trainerMode, setTrainerMode] = useState('chords'); // 'notes' | 'chords' | 'storm' | 'streak'
   const [targetNote, setTargetNote] = useState(60);
   const [targetChord, setTargetChord] = useState(TRAINER_CHORDS[0]);
-  const [trainerReason, setTrainerReason] = useState('Start FSRS');
-  const [trainerStreak, setTrainerStreak] = useState(0);
-  const [feedback, setFeedback] = useState({ type: 'idle', text: 'Zagraj ten klawisz na Casio LK-280 lub kliknij poniżej.' });
-  const [ledHintOn, setLedHintOn] = useState(false);
+  const [feedback, setFeedback] = useState({
+    type: 'ok',
+    text: 'Zagraj na Casio LK-280 lub kliknij klawisze.',
+  });
+  const [ledHintOn, setLedHintOn] = useState(true);
   const [pressedSet, setPressedSet] = useState(new Set());
   const [flashKey, setFlashKey] = useState(null);
 
-  // Arcade Storm & Streak state (Lichess Puzzle Storm / Puzzle Streak + Glicko-2)
+  // Arcade Storm & Streak state (Screen 06)
   const [arcadeActive, setArcadeActive] = useState(false);
-  const [arcadeFinished, setArcadeFinished] = useState(null); // { mode, solved, isNewBest, endReason, peakRating }
+  const [arcadeFinished, setArcadeFinished] = useState(null);
   const [arcadeSolved, setArcadeSolved] = useState(0);
   const [arcadeCombo, setArcadeCombo] = useState(0);
   const [stormSecondsLeft, setStormSecondsLeft] = useState(STORM_DURATION_SEC);
@@ -109,7 +100,6 @@ export default function CourseView({
   const completedCount = ALL_LESSONS.filter((l) => Boolean(completedMap[l.id])).length;
   const totalStars = ALL_LESSONS.reduce((s, l) => s + (completedMap[l.id]?.stars || 0), 0);
   const nextRecommended = ALL_LESSONS.find((l) => !completedMap[l.id]) || ALL_LESSONS[0];
-
   const isArcadeMode = trainerMode === 'storm' || trainerMode === 'streak';
 
   const lightCurrentHint = useCallback(
@@ -119,21 +109,23 @@ export default function CourseView({
         return;
       }
       if (isArcadeMode) {
-        casioMidi.syncTargetLights(arcadeChallenge.notes.map((p) => ({ pitch: p, hand: p >= 60 ? 'right' : 'left' })));
+        casioMidi.syncTargetLights(
+          arcadeChallenge.notes.map((p) => ({ pitch: p, hand: p >= 60 ? 'right' : 'left' }))
+        );
       } else if (trainerMode === 'notes') {
         casioMidi.syncTargetLights([{ pitch: targetNote, hand: targetNote >= 60 ? 'right' : 'left' }]);
       } else {
-        casioMidi.syncTargetLights(targetChord.notes.map((p) => ({ pitch: p, hand: p >= 60 ? 'right' : 'left' })));
+        casioMidi.syncTargetLights(
+          targetChord.notes.map((p) => ({ pitch: p, hand: p >= 60 ? 'right' : 'left' }))
+        );
       }
     },
     [trainerMode, isArcadeMode, targetNote, targetChord, arcadeChallenge]
   );
 
-  useEffect(() => {
-    return () => casioMidi.allLightsOff();
-  }, []);
+  useEffect(() => () => casioMidi.allLightsOff(), []);
 
-  // Countdown timer for Piano Storm (2 min sprint)
+  // Countdown timer for Piano Storm
   useEffect(() => {
     if (trainerMode !== 'storm' || !arcadeActive) return;
     const tid = setInterval(() => {
@@ -150,12 +142,7 @@ export default function CourseView({
             casioMidi.playVictoryLedWave('victory');
           }
           setArcadeActive(false);
-          setArcadeFinished({
-            mode: 'storm',
-            solved: finalSolved,
-            isNewBest,
-            endReason: 'Czas dobiegł końca!',
-          });
+          setArcadeFinished({ mode: 'storm', solved: finalSolved, isNewBest, endReason: 'Czas dobiegł końca.' });
           return 0;
         }
         return prev - 1;
@@ -167,9 +154,7 @@ export default function CourseView({
   const applyGlickoMatch = useCallback(
     (opponentRating, opponentRd, won) => {
       const cur = glickoRef.current;
-      const updated = updateGlicko2(cur, [
-        { rating: opponentRating, rd: opponentRd || 80, score: won ? 1 : 0 },
-      ]);
+      const updated = updateGlicko2(cur, [{ rating: opponentRating, rd: opponentRd || 80, score: won ? 1 : 0 }]);
       const next = {
         ...cur,
         rating: Math.round(updated.rating),
@@ -189,43 +174,38 @@ export default function CourseView({
   const startArcadeRun = useCallback((mode) => {
     heldNotesRef.current.clear();
     setPressedSet(new Set());
-    setLedHintOn(false);
+    setLedHintOn(true);
     casioMidi.allLightsOff();
     setArcadeSolved(0);
     setArcadeCombo(0);
     setArcadeFinished(null);
     setStormSecondsLeft(STORM_DURATION_SEC);
-    const first = pickChallengeForRating(getLadderTargetRating(0), null);
+    const first =
+      PIANO_CHALLENGES.find((c) => c.title === 'G-dur') ||
+      pickChallengeForRating(getLadderTargetRating(0), null);
     setArcadeChallenge(first);
     setArcadeActive(true);
     promptShownAtRef.current = Date.now();
     setFeedback({
-      type: 'idle',
+      type: 'ok',
       text:
         mode === 'storm'
-          ? 'Burza rozpoczęta! Rozwiąż jak najwięcej w 2 minuty (+5s za każde 5 trafień z rzędu).'
-          : 'Seria bez błędu rozpoczęta! Trudność rośnie z każdym ruchem — 1 błąd kończy rundę.',
+          ? 'Każde 5 trafień bez błędu dodaje 5 sekund.'
+          : 'Trudność rośnie z każdym ruchem — jedna pomyłka kończy podejście.',
     });
   }, []);
 
   const advanceChallenge = useCallback(
     (mode, cardsOverride = null) => {
-      setLedHintOn(false);
       casioMidi.allLightsOff();
       promptShownAtRef.current = Date.now();
       const map = cardsOverride || fsrsCardsRef.current || {};
       if (mode === 'notes') {
         const picked = selectNextTrainerItem(SINGLE_TRAINER_NOTES, map, 'note:', `note:${targetNote}`);
-        if (picked) {
-          setTargetNote(picked.item);
-          setTrainerReason(picked.reason);
-        }
+        if (picked) setTargetNote(picked.item);
       } else if (mode === 'chords') {
         const picked = selectNextTrainerItem(TRAINER_CHORDS, map, 'chord:', `chord:${targetChord.symbol}`);
-        if (picked) {
-          setTargetChord(picked.item);
-          setTrainerReason(picked.reason);
-        }
+        if (picked) setTargetChord(picked.item);
       }
     },
     [targetNote, targetChord]
@@ -248,8 +228,8 @@ export default function CourseView({
       };
 
       const responseMs = Math.max(200, Date.now() - (promptShownAtRef.current || Date.now()));
+      const secTxt = (responseMs / 1000).toFixed(2).replace('.', ',');
 
-      // --- Arcade Modes: Piano Storm & Piano Streak (Lichess Glicko-2 Buckets) ---
       if (trainerMode === 'storm' || trainerMode === 'streak') {
         if (!arcadeActive) {
           startArcadeRun(trainerMode);
@@ -265,7 +245,6 @@ export default function CourseView({
           applyGlickoMatch(ch.rating, ch.rd, false);
 
           if (trainerMode === 'streak') {
-            // One mistake ends Piano Streak!
             const finalSolved = arcadeSolvedRef.current;
             const prevBest = glickoRef.current.streakBest || 0;
             const isNewBest = finalSolved > prevBest && finalSolved > 0;
@@ -280,30 +259,26 @@ export default function CourseView({
               mode: 'streak',
               solved: finalSolved,
               isNewBest,
-              endReason: `Pomyłka na wyzwaniu ${ch.title} (${ch.rating} ELO).`,
+              endReason: `Pomyłka na wyzwaniu ${ch.title} (poziom ${ch.rating}).`,
             });
             setFeedback({
               type: 'err',
-              text: `Koniec serii! Nacisnąłeś ${midiToNoteName(pitch, notation)}, szukano ${ch.title}.`,
+              text: `Koniec serii — naciśnięto ${midiToNoteName(pitch, notation)}, szukano ${ch.title}.`,
             });
           } else {
-            // Storm: combo resets & -3s penalty
             setArcadeCombo(0);
             setStormSecondsLeft((s) => Math.max(0, s - 3));
             setFeedback({
               type: 'err',
-              text: `Błąd (-3s, seria wyzerowana)! Szukamy: ${ch.title} (${ch.hint}).`,
+              text: `Pomyłka (−3 s, seria wyzerowana). Szukamy: ${ch.title}.`,
             });
           }
           return;
         }
 
-        // Pressed a valid note of the challenge
         heldNotesRef.current.add(pitch);
         setPressedSet(new Set(heldNotesRef.current));
-        const allPressed = needed.every((n) => heldNotesRef.current.has(n));
-
-        if (allPressed) {
+        if (needed.every((n) => heldNotesRef.current.has(n))) {
           triggerFlash('ok');
           masteryTracker.recordNoteHit(needed.length);
           onQuestEvent?.({ addNotesHit: needed.length, addTrainerSolved: 1, directXp: 8 });
@@ -317,17 +292,13 @@ export default function CourseView({
           if (trainerMode === 'storm' && nextCombo % 5 === 0) {
             setStormSecondsLeft((s) => s + 5);
             pianoSynth.playRewardChime('ramp');
-            bonusNote = ' (+5s bonus za serię!)';
+            bonusNote = ' Dodano 5 sekund.';
           }
 
-          setFeedback({
-            type: 'ok',
-            text: `Trafione! ${ch.title} (${ch.rating} ELO)${bonusNote}`,
-          });
+          setFeedback({ type: 'ok', text: `Poprzedni akord ${ch.title} w ${secTxt} s.${bonusNote}` });
           heldNotesRef.current.clear();
           setPressedSet(new Set());
-          const nextRating = getLadderTargetRating(nextSolved);
-          const nextCh = pickChallengeForRating(nextRating, ch.id);
+          const nextCh = pickChallengeForRating(getLadderTargetRating(nextSolved), ch.id);
           setTimeout(() => {
             setArcadeChallenge(nextCh);
             promptShownAtRef.current = Date.now();
@@ -338,25 +309,26 @@ export default function CourseView({
             .filter((n) => !heldNotesRef.current.has(n))
             .map((n) => midiToNoteName(n, notation))
             .join(', ');
-          setFeedback({ type: 'idle', text: `Dobrze! Dołóż jeszcze: ${rem}` });
+          setFeedback({ type: 'idle', text: `Dobrze — dołóż jeszcze: ${rem}` });
         }
         return;
       }
 
-      // --- FSRS + Glicko-2 Rated Trainer Modes (Notes & Chords) ---
       if (trainerMode === 'notes') {
         const cardKey = `note:${targetNote}`;
         const noteRating = targetNote >= 60 ? 980 : 1080;
         if (pitch === targetNote) {
           triggerFlash('ok');
           const grade = gradeFromTrainer({ correct: true, usedHint: ledHintOn, responseMs });
-          const { fsrsCards: updatedCards } = recordFsrsReview(cardKey, 'note', grade);
+          const { fsrsCards: updatedCards, result } = recordFsrsReview(cardKey, 'note', grade);
           onFsrsUpdated?.(updatedCards);
           if (!ledHintOn) applyGlickoMatch(noteRating, 70, true);
           masteryTracker.recordNoteHit(1);
           onQuestEvent?.({ addNotesHit: 1, addTrainerSolved: 1, directXp: 5 });
-          setTrainerStreak((s) => s + 1);
-          setFeedback({ type: 'ok', text: `Dobrze! To dźwięk ${midiToNoteName(pitch, notation)}.` });
+          setFeedback({
+            type: 'ok',
+            text: `Poprzednia odpowiedź ${secTxt} s — stabilność ${Math.round(result?.stability || 4)} dni.`,
+          });
           setTimeout(() => advanceChallenge('notes', updatedCards), 520);
         } else {
           triggerFlash('err');
@@ -364,10 +336,9 @@ export default function CourseView({
           const { fsrsCards: updatedCards } = recordFsrsReview(cardKey, 'note', grade);
           onFsrsUpdated?.(updatedCards);
           applyGlickoMatch(noteRating, 70, false);
-          setTrainerStreak(0);
           setFeedback({
             type: 'err',
-            text: `Nacisnąłeś ${midiToNoteName(pitch, notation)}, szukamy ${midiToNoteName(targetNote, notation)}.`,
+            text: `Naciśnięto ${midiToNoteName(pitch, notation)}, szukamy ${midiToNoteName(targetNote, notation)}.`,
           });
         }
       } else {
@@ -376,17 +347,18 @@ export default function CourseView({
         heldNotesRef.current.add(pitch);
         setPressedSet(new Set(heldNotesRef.current));
         const needed = targetChord.notes;
-        const allPressed = needed.every((n) => heldNotesRef.current.has(n));
-        if (allPressed) {
+        if (needed.every((n) => heldNotesRef.current.has(n))) {
           triggerFlash('ok');
           const grade = gradeFromTrainer({ correct: true, usedHint: ledHintOn, responseMs });
-          const { fsrsCards: updatedCards } = recordFsrsReview(cardKey, 'chord', grade);
+          const { fsrsCards: updatedCards, result } = recordFsrsReview(cardKey, 'chord', grade);
           onFsrsUpdated?.(updatedCards);
           if (!ledHintOn) applyGlickoMatch(chordRating, 75, true);
           masteryTracker.recordNoteHit(3);
           onQuestEvent?.({ addNotesHit: 3, addTrainerSolved: 1, directXp: 8 });
-          setTrainerStreak((s) => s + 1);
-          setFeedback({ type: 'ok', text: `Znakomicie! Akord ${targetChord.name} zagrany czysto.` });
+          setFeedback({
+            type: 'ok',
+            text: `Poprzednia odpowiedź ${secTxt} s — stabilność ${Math.round(result?.stability || 14)} dni.`,
+          });
           heldNotesRef.current.clear();
           setPressedSet(new Set());
           setTimeout(() => advanceChallenge('chords', updatedCards), 680);
@@ -408,7 +380,7 @@ export default function CourseView({
             .filter((n) => !heldNotesRef.current.has(n))
             .map((n) => midiToNoteName(n, notation))
             .join(', ');
-          setFeedback({ type: 'idle', text: `Dobry początek, dołóż jeszcze: ${remaining}` });
+          setFeedback({ type: 'idle', text: `Dobry początek — dołóż jeszcze: ${remaining}` });
         }
       }
     },
@@ -431,12 +403,10 @@ export default function CourseView({
     ]
   );
 
-  // Listen to Casio LK-280 USB MIDI directly in the trainer
   useEffect(() => {
     const unsub = casioMidi.onNote((ev) => {
-      if (ev.type === 'noteon') {
-        evaluatePress(ev.pitch, true);
-      } else if (ev.type === 'noteoff') {
+      if (ev.type === 'noteon') evaluatePress(ev.pitch, true);
+      else if (ev.type === 'noteoff') {
         heldNotesRef.current.delete(ev.pitch);
         setPressedSet(new Set(heldNotesRef.current));
       }
@@ -452,376 +422,411 @@ export default function CourseView({
 
   const switchMode = (nextMode) => {
     setTrainerMode(nextMode);
-    setLedHintOn(false);
-    setArcadeActive(false);
-    setArcadeFinished(null);
     heldNotesRef.current.clear();
     setPressedSet(new Set());
     casioMidi.allLightsOff();
-    if (nextMode === 'notes') {
-      setFeedback({ type: 'idle', text: 'Naciśnij wskazany klawisz na Casio LK-280 lub poniżej.' });
-    } else if (nextMode === 'chords') {
-      setFeedback({ type: 'idle', text: 'Zbuduj akord wciskając 3 dźwięki razem lub kolejno.' });
-    } else if (nextMode === 'storm') {
-      setFeedback({ type: 'idle', text: 'Kliknij „Start Burzy” (2 minuty, +5s za serię 5 trafień)!' });
+    if (nextMode === 'storm' || nextMode === 'streak') {
+      startArcadeRun(nextMode);
     } else {
-      setFeedback({ type: 'idle', text: 'Kliknij „Start Serii” — rosnąca trudność Glicko-2, 1 błąd kończy bieg!' });
+      setArcadeActive(false);
+      setArcadeFinished(null);
+      setLedHintOn(true);
+      setFeedback({
+        type: 'ok',
+        text:
+          nextMode === 'notes'
+            ? 'Zagraj wskazany dźwięk na Casio lub poniżej.'
+            : 'Zagraj na Casio LK-280 lub kliknij klawisze.',
+      });
     }
   };
 
-  const tier = getGlickoTier(gState.rating);
-  const stormMins = Math.floor(stormSecondsLeft / 60);
-  const stormSecs = stormSecondsLeft % 60;
+  const stormMins = String(Math.floor(stormSecondsLeft / 60)).padStart(2, '0');
+  const stormSecs = String(stormSecondsLeft % 60).padStart(2, '0');
+
+  // Shared Interactive Piano Keyboard Component (1:1 Atelier styling)
+  const renderAtelierKeyboard = (large = false) => {
+    const activeTargetNotes = isArcadeMode
+      ? arcadeChallenge.notes
+      : trainerMode === 'notes'
+      ? [targetNote]
+      : targetChord.notes;
+
+    return (
+      <div
+        className={`atelier-kb ${large ? 'atelier-kb--large' : ''}`}
+        role="group"
+        aria-label="Klawiatura trenera F3 do C5"
+      >
+        {MINI_WHITE_KEYS.map((k) => {
+          const isLit = ledHintOn && activeTargetNotes.includes(k.midi);
+          const isHeld = pressedSet.has(k.midi);
+          const isFlashed = flashKey?.midi === k.midi;
+          const stateCls =
+            isFlashed && flashKey.kind === 'err'
+              ? 'atelier-kb__white--err'
+              : isHeld || (isFlashed && flashKey.kind === 'ok')
+              ? 'atelier-kb__white--hit'
+              : isLit
+              ? 'atelier-kb__white--lit'
+              : '';
+          return (
+            <button
+              key={k.midi}
+              type="button"
+              className={`atelier-kb__white ${stateCls}`}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                evaluatePress(k.midi, false);
+              }}
+            >
+              {isLit && <span className="atelier-kb__led" aria-hidden="true" />}
+              <span>{k.lbl}</span>
+            </button>
+          );
+        })}
+        {MINI_BLACK_KEYS.map((bk) => {
+          const isLit = ledHintOn && activeTargetNotes.includes(bk.midi);
+          const isHeld = pressedSet.has(bk.midi);
+          const isFlashed = flashKey?.midi === bk.midi;
+          const stateCls =
+            isFlashed && flashKey.kind === 'err'
+              ? 'atelier-kb__black--err'
+              : isHeld || (isFlashed && flashKey.kind === 'ok')
+              ? 'atelier-kb__black--hit'
+              : isLit
+              ? 'atelier-kb__black--lit'
+              : '';
+          return (
+            <button
+              key={bk.midi}
+              type="button"
+              aria-label={bk.lbl}
+              style={{ left: `${bk.leftPct}%` }}
+              className={`atelier-kb__black ${stateCls}`}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                evaluatePress(bk.midi, false);
+              }}
+            />
+          );
+        })}
+      </div>
+    );
+  };
+
+  // ── SCREEN 06: FOCUSED DISTRACTION-FREE PIANO STORM / GLICKO-2 ARENA ──
+  if (isArcadeMode) {
+    const chNoteNames = arcadeChallenge.notes.map((p) => midiToNoteName(p, notation)).join('   ');
+    return (
+      <div className="storm-wrap">
+        <div className="page-head page-head--center">
+          <div>
+            <h1 className="page-title">
+              {trainerMode === 'storm' ? 'Burza Akordów — 2 minuty' : 'Seria bez błędu — Glicko-2'}
+            </h1>
+            <p className="page-sub">
+              {trainerMode === 'storm'
+                ? 'Trudność rośnie wraz z serią. Każde 5 trafień bez błędu dodaje 5 sekund.'
+                : 'Trudność rośnie wraz z kolejnymi wyzwaniami. Jedna pomyłka kończy podejście.'}
+            </p>
+          </div>
+          <button type="button" className="btn btn--sm" onClick={() => switchMode('chords')}>
+            Wróć do kursu
+          </button>
+        </div>
+
+        <hr className="hrule" />
+
+        {/* Monochrome OLED Telemetry Strip (1:1 Screen 06) */}
+        <div className="storm-hud">
+          <div className="storm-stat">
+            <span className="storm-stat__label">
+              {trainerMode === 'storm' ? 'Pozostały czas' : 'Rekord serii'}
+            </span>
+            <span className="storm-stat__val storm-stat__val--brass">
+              {trainerMode === 'storm' ? `${stormMins}:${stormSecs}` : gState.streakBest || 0}
+            </span>
+          </div>
+          <span className="vrule" aria-hidden="true" />
+          <div className="storm-stat">
+            <span className="storm-stat__label">Rozwiązane</span>
+            <span className="storm-stat__val">{arcadeSolved}</span>
+          </div>
+          <span className="vrule" aria-hidden="true" />
+          <div className="storm-stat">
+            <span className="storm-stat__label">Seria (+5 s co 5)</span>
+            <span className="storm-stat__val storm-stat__val--sage">{arcadeCombo}</span>
+          </div>
+          <span className="vrule" aria-hidden="true" />
+          <div className="storm-stat">
+            <span className="storm-stat__label">Ranking Glicko-2</span>
+            <span className="storm-stat__val storm-stat__val--steel">
+              {Math.round(gState.rating)}
+              {lastRatingDelta !== 0 ? ` (${lastRatingDelta > 0 ? `+${lastRatingDelta}` : lastRatingDelta})` : ''}
+            </span>
+          </div>
+        </div>
+
+        {/* Recessed Walnut Target Stage */}
+        <div className="storm-target-well">
+          {arcadeFinished ? (
+            <>
+              <span style={{ fontSize: 13, color: 'var(--at-brass)' }}>
+                {arcadeFinished.isNewBest ? 'Podejście zakończone — nowy rekord osobisty' : 'Podejście zakończone'}
+              </span>
+              <div className="storm-target__chord">{arcadeFinished.solved} rozwiązanych</div>
+              <span style={{ fontSize: 14, color: 'var(--at-felt)' }}>{arcadeFinished.endReason}</span>
+              <div style={{ marginTop: 8 }}>
+                <button type="button" className="btn btn--primary" onClick={() => startArcadeRun(trainerMode)}>
+                  Rozpocznij kolejne podejście
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <span style={{ fontSize: 13, color: 'var(--at-felt)' }}>
+                Wyzwanie nr {arcadeSolved + 1} — poziom zadania {arcadeChallenge.rating}
+              </span>
+              <div className="storm-target__chord">{arcadeChallenge.title}</div>
+              <div className="storm-target__notes">{chNoteNames}</div>
+              <span
+                className={`trainer-feedback ${
+                  feedback.type === 'ok'
+                    ? 'trainer-feedback--ok'
+                    : feedback.type === 'err'
+                    ? 'trainer-feedback--err'
+                    : ''
+                }`}
+              >
+                {feedback.text}
+              </span>
+            </>
+          )}
+        </div>
+
+        {renderAtelierKeyboard(true)}
+
+        <div className="storm-foot">
+          <button type="button" className="btn" onClick={handleToggleHint}>
+            {ledHintOn ? 'Podświetl akord na Casio LK-280' : 'Pokaż podpowiedź klawiszy'}
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            style={{ fontSize: 14 }}
+            onClick={() => switchMode('chords')}
+          >
+            Zakończ podejście
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── SCREEN 05: ASYMMETRIC COURSE SYLLABUS + RECESSED WALNUT TRAINER WELL ──
+  const dueCount = countDueCards(fsrsCards, trainerMode === 'notes' ? 'note:' : 'chord:');
+  const activeNotesStr =
+    trainerMode === 'notes'
+      ? midiToNoteName(targetNote, notation)
+      : targetChord.notes.map((p) => midiToNoteName(p, notation)).join('   ');
 
   return (
     <>
-      <div className="view-header">
-        <div className="view-header__text">
-          <h1>Kurs gry na pianinie od podstaw</h1>
-          <p className="view-header__sub">
-            Siedem uporządkowanych modułów od znalezienia środkowego C aż po grę obiema rękami z podświetlaniem
-            klawiszy na Casio LK-280 oraz adaptacyjnym Trenerem FSRS + Glicko-2.
+      <div className="page-head page-head--center">
+        <div>
+          <h1 className="page-title">Kurs od podstaw</h1>
+          <p className="page-sub">
+            Siedem uporządkowanych modułów od środkowego C po grę obiema rękami.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn btn--primary"
-          onClick={() => onStartLesson(nextRecommended)}
-        >
-          <Play size={15} aria-hidden="true" />
-          {completedCount === 0 ? 'Rozpocznij lekcję 1.1' : `Kontynuuj: ${nextRecommended.title.slice(0, 28)}`}
-        </button>
-      </div>
-
-      <div className="course-progress-strip">
-        <div className="stat-col">
-          <span className="stat-col__val">
-            {completedCount} / {ALL_LESSONS.length}
-          </span>
-          <span className="stat-col__lbl">Ukończone lekcje</span>
-        </div>
-        <div className="stat-col">
-          <span className="stat-col__val">
-            {totalStars} / {ALL_LESSONS.length * 3}
-          </span>
-          <span className="stat-col__lbl">Zdobyte gwiazdki</span>
-        </div>
-        <div className="stat-col">
-          <span className="stat-col__val mono num" style={{ color: tier.color }}>
-            {Math.round(gState.rating)} ELO
-          </span>
-          <span className="stat-col__lbl">Ranking Glicko-2 ({tier.title})</span>
-        </div>
-        <div className="stat-col">
-          <span className="stat-col__val mono num">
-            ⚡ {gState.stormBest || 0} · 🔥 {gState.streakBest || 0}
-          </span>
-          <span className="stat-col__lbl">Rekordy Burza / Seria</span>
+        <div className="course-kpis">
+          <div className="tele-col">
+            <span className="tele-col__label" style={{ fontSize: 12 }}>Lekcje</span>
+            <span className="tele-col__val" style={{ fontSize: 16 }}>
+              {completedCount} / {ALL_LESSONS.length}
+            </span>
+          </div>
+          <span className="vrule" style={{ height: 28 }} aria-hidden="true" />
+          <div className="tele-col">
+            <span className="tele-col__label" style={{ fontSize: 12 }}>Gwiazdki</span>
+            <span className="tele-col__val tele-col__val--brass" style={{ fontSize: 16 }}>
+              {totalStars} / {ALL_LESSONS.length * 3}
+            </span>
+          </div>
+          <span className="vrule" style={{ height: 28 }} aria-hidden="true" />
+          <div className="tele-col">
+            <span className="tele-col__label" style={{ fontSize: 12 }}>Rekord Burzy</span>
+            <span className="tele-col__val" style={{ fontSize: 16, color: 'var(--at-steel)' }}>
+              {gState.stormBest || 0}
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="course-layout">
-        <div className="module-list">
+      <div className="course-split">
+        {/* Left Syllabus Column (Hairline Rows, Zero Cards-in-Cards) */}
+        <div className="syllabus-col">
           {COURSE_MODULES.map((mod) => {
             const modDone = mod.lessons.filter((l) => Boolean(completedMap[l.id])).length;
             return (
-              <section key={mod.id} className="module-block" aria-labelledby={`mod-title-${mod.id}`}>
-                <div className="module-block__head">
-                  <h2 id={`mod-title-${mod.id}`}>
-                    Moduł {mod.number}: {mod.title}
+              <React.Fragment key={mod.id}>
+                <div className="mod-head">
+                  <h2 className="mod-head__title">
+                    Moduł {mod.number} — {mod.title}
                   </h2>
-                  <span className="mono song-cell-sub">
+                  <span className="mod-head__count">
                     {modDone}/{mod.lessons.length}
                   </span>
                 </div>
-                <p className="module-block__goal">{mod.goal}</p>
 
-                <div className="lesson-rows">
-                  {mod.lessons.map((lesson) => {
-                    const done = completedMap[lesson.id];
-                    const lessonMem = getMemoryStatus(fsrsCards[`lesson:${lesson.id}`]);
-                    const handLabel =
-                      lesson.handMode === 'right'
-                        ? 'Prawa ręka'
-                        : lesson.handMode === 'left'
-                        ? 'Lewa ręka'
-                        : 'Obie ręce';
-                    return (
-                      <div key={lesson.id} className="lesson-row">
-                        <div className="lesson-row__info">
-                          <div className="lesson-row__title">
-                            {done && <CheckCircle2 size={16} className="lesson-done-icon" aria-hidden="true" />}
-                            <span>{lesson.title}</span>
-                            {done && (lessonMem.status === 'rusting' || lessonMem.status === 'critical') && (
-                              <span className={`mem-pill mem-pill--${lessonMem.status} mono num`}>
-                                {lessonMem.percent}% · Odśwież
-                              </span>
-                            )}
-                          </div>
-                          <p className="lesson-row__tip">{lesson.tip}</p>
-                          <span className="song-cell-sub">
-                            {handLabel}, ok. {lesson.durationLabel}
-                            {done ? ` (najlepszy wynik: ${done.bestAccuracy}%, ${done.stars}/3 gwiazdki)` : ''}
-                          </span>
+                {mod.lessons.map((lesson) => {
+                  const done = completedMap[lesson.id];
+                  const isNext = nextRecommended?.id === lesson.id;
+                  const lessonMem = getMemoryStatus(fsrsCards[`lesson:${lesson.id}`]);
+                  const handLabel =
+                    lesson.handMode === 'right'
+                      ? 'Prawa ręka'
+                      : lesson.handMode === 'left'
+                      ? 'Lewa ręka'
+                      : 'Obie ręce';
+                  const memNote =
+                    done && (lessonMem.status === 'rusting' || lessonMem.status === 'critical')
+                      ? ` — pamięć ${lessonMem.percent}%, warto odświeżyć`
+                      : '';
+                  const subText = isNext
+                    ? `${handLabel}, ${lesson.durationLabel} — następna zalecana lekcja`
+                    : done
+                    ? `${handLabel}, ${lesson.durationLabel}, wynik ${done.bestAccuracy}%${memNote}`
+                    : `${handLabel}, ${lesson.durationLabel}`;
+
+                  return (
+                    <div key={lesson.id} className="lesson-item">
+                      <div style={{ minWidth: 0 }}>
+                        <div className={`lesson-item__title ${done ? 'lesson-item__title--done' : ''}`}>
+                          {done ? `✓ ${lesson.title}` : lesson.title}
                         </div>
+                        <div className={`lesson-item__sub ${isNext ? 'lesson-item__sub--next' : ''}`}>
+                          {subText}
+                        </div>
+                      </div>
+                      {isNext ? (
                         <button
                           type="button"
-                          className="btn btn--sm"
+                          className="btn btn--primary btn--sm"
+                          onClick={() => onStartLesson(lesson)}
+                        >
+                          Rozpocznij
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
                           onClick={() => onStartLesson(lesson)}
                         >
                           Ćwicz
-                          <ArrowRight size={14} aria-hidden="true" />
                         </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
+                      )}
+                    </div>
+                  );
+                })}
+              </React.Fragment>
             );
           })}
         </div>
 
-        {/* Live Casio LK-280 Interactive FSRS + Glicko-2 Storm & Streak Trainer */}
-        <aside className="trainer-panel" aria-label="Interaktywny trener klawiatury Casio LK-280">
-          <div className="module-block__head">
-            <h2>Trener FSRS + Glicko-2</h2>
-            <span className="glicko-badge mono num" title={`Glicko-2 RD: ±${Math.round(gState.rd)}`}>
-              {Math.round(gState.rating)} ELO
-              {lastRatingDelta !== 0 && (
-                <span className={lastRatingDelta > 0 ? 'pb-delta--up' : 'pb-delta--down'}>
-                  {lastRatingDelta > 0 ? ` ▲+${lastRatingDelta}` : ` ▼${lastRatingDelta}`}
-                </span>
-              )}
-            </span>
+        {/* Right Quiet Recessed Walnut Trainer Well (1:1 Screen 05) */}
+        <aside className="trainer-well" aria-label="Trener FSRS i klawiatury">
+          <div className="trainer-well__head">
+            <h2 className="trainer-well__title">Trener FSRS i klawiatury</h2>
+            <div className="trainer-elo">
+              <span className="trainer-elo__num">{Math.round(gState.rating)}</span>
+              <span className="trainer-elo__lbl">Glicko-2</span>
+            </div>
           </div>
 
-          <div className="seg-group trainer-mode-tabs" role="group" aria-label="Tryb trenera">
-            <button type="button" className="seg-btn" aria-pressed={trainerMode === 'notes'} onClick={() => switchMode('notes')}>
-              Nuty
-            </button>
-            <button type="button" className="seg-btn" aria-pressed={trainerMode === 'chords'} onClick={() => switchMode('chords')}>
-              Akordy
-            </button>
-            <button type="button" className="seg-btn" aria-pressed={trainerMode === 'storm'} onClick={() => switchMode('storm')}>
-              <Zap size={12} aria-hidden="true" /> Burza 2m
-            </button>
-            <button type="button" className="seg-btn" aria-pressed={trainerMode === 'streak'} onClick={() => switchMode('streak')}>
-              <Flame size={12} aria-hidden="true" /> Seria
-            </button>
-          </div>
-
-          {!isArcadeMode ? (
-            <div className="fsrs-trainer-meta">
-              <Brain size={13} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
-              <span>{trainerReason}</span>
-              <span className="song-cell-sub mono">
-                · Do powtórki: {countDueCards(fsrsCards, trainerMode === 'notes' ? 'note:' : 'chord:')}
-              </span>
-              {(() => {
-                const curKey = trainerMode === 'notes' ? `note:${targetNote}` : `chord:${targetChord.symbol}`;
-                const mem = getMemoryStatus(fsrsCards[curKey]);
-                return mem.percent !== null ? (
-                  <span className={`mem-pill mem-pill--${mem.status} mono num`}>Pamięć {mem.percent}%</span>
-                ) : (
-                  <span className="mem-pill mem-pill--new">Nowa</span>
-                );
-              })()}
-            </div>
-          ) : (
-            <div className="arcade-hud mono num">
-              {trainerMode === 'storm' && (
-                <span className={`arcade-timer ${stormSecondsLeft <= 15 && arcadeActive ? 'arcade-timer--low' : ''}`}>
-                  ⏱ {stormMins}:{String(stormSecs).padStart(2, '0')}
-                </span>
-              )}
-              <span>Wynik: <strong>{arcadeSolved}</strong></span>
-              <span>Combo: <strong>{arcadeCombo}×</strong></span>
-              <span>Poziom: <strong>{arcadeChallenge.rating} ELO</strong></span>
-            </div>
-          )}
-
-          {isArcadeMode && !arcadeActive ? (
-            <div className="arcade-start-card">
-              {arcadeFinished ? (
-                <>
-                  <div className="arcade-result-head">
-                    <Trophy size={18} style={{ color: 'var(--color-accent)' }} aria-hidden="true" />
-                    <strong>
-                      Wynik: {arcadeFinished.solved}{' '}
-                      {arcadeFinished.isNewBest && <span className="pb-badge">NOWY REKORD!</span>}
-                    </strong>
-                  </div>
-                  <p className="song-cell-sub" style={{ margin: 0 }}>{arcadeFinished.endReason}</p>
-                </>
-              ) : (
-                <p className="song-cell-sub" style={{ margin: 0 }}>
-                  {trainerMode === 'storm'
-                    ? 'Lichess Puzzle Storm dla pianina: 2 minuty, rosnące koszyki trudności Glicko-2 (950 → 2000 ELO) i +5s bonusu za każde 5 trafień bez błędu!'
-                    : 'Lichess Puzzle Streak dla pianina: zaczynasz od białych klawiszy (950 ELO) i wspinasz się aż do akordów jazzowych (2000 ELO). Jeden błąd kończy podejście!'}
-                </p>
-              )}
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => startArcadeRun(trainerMode)}
-              >
-                {arcadeFinished ? <RotateCcw size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-                {arcadeFinished
-                  ? 'Jeszcze jedna runda!'
-                  : trainerMode === 'storm'
-                  ? 'Start Burzy (2:00)'
-                  : 'Start Serii bez błędu'}
-              </button>
-            </div>
-          ) : (
-            <div className="trainer-prompt">
-              <span className="song-cell-sub">
-                {isArcadeMode
-                  ? `Wyzwanie #${arcadeSolved + 1} (${arcadeChallenge.rating} ELO):`
-                  : trainerMode === 'notes'
-                  ? `Zagraj dźwięk (seria ${trainerStreak}):`
-                  : `Zagraj akord (seria ${trainerStreak}):`}
-              </span>
-              <div className="trainer-prompt__target">
-                {isArcadeMode
-                  ? arcadeChallenge.title
-                  : trainerMode === 'notes'
-                  ? midiToNoteName(targetNote, notation)
-                  : targetChord.name}
-              </div>
-              <span className="trainer-prompt__hint">
-                {isArcadeMode
-                  ? ledHintOn
-                    ? arcadeChallenge.hint
-                    : arcadeChallenge.kind === 'chord'
-                    ? `Akord (${arcadeChallenge.notes.length} dźwięki) — zagraj na Casio lub poniżej`
-                    : 'Pojedynczy klawisz — szybkość i celność!'
-                  : trainerMode === 'notes'
-                  ? targetNote >= 60
-                    ? 'Prawa połowa klawiatury (od C środkowego w górę)'
-                    : 'Lewa połowa klawiatury (poniżej C środkowego)'
-                  : ledHintOn
-                  ? targetChord.hint
-                  : 'Włącz podpowiedź LED, aby zapalić akord na Casio LK-280'}
-              </span>
-            </div>
-          )}
-
-          <div
-            className={`trainer-feedback ${
-              feedback.type === 'ok'
-                ? 'trainer-feedback--ok'
-                : feedback.type === 'err'
-                ? 'trainer-feedback--err'
-                : ''
-            }`}
-            role="status"
-            aria-live="polite"
-          >
-            {feedback.text}
-          </div>
-
-          {/* Clickable mini piano strip (white + black keys) for practicing without hardware */}
-          <div className="mini-keys" role="group" aria-label="Podgląd klawiszy F3 do C5">
-            {MINI_WHITE_KEYS.map((k) => {
-              const isHint =
-                ledHintOn &&
-                (isArcadeMode
-                  ? arcadeChallenge.notes.includes(k.midi)
-                  : trainerMode === 'notes'
-                  ? targetNote === k.midi
-                  : targetChord.notes.includes(k.midi));
-              const isHeld = pressedSet.has(k.midi);
-              const isFlashed = flashKey?.midi === k.midi;
-              const cls =
-                isFlashed && flashKey.kind === 'err'
-                  ? 'mini-white--err'
-                  : isHeld || isFlashed
-                  ? 'mini-white--pressed'
-                  : isHint
-                  ? 'mini-white--lit'
-                  : '';
-              return (
-                <button
-                  key={k.midi}
-                  type="button"
-                  className={`mini-white ${cls}`}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    evaluatePress(k.midi, false);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      evaluatePress(k.midi, false);
-                    }
-                  }}
-                >
-                  {k.lbl}
-                </button>
-              );
-            })}
-            {MINI_BLACK_KEYS.map((bk) => {
-              const isHint =
-                ledHintOn &&
-                (isArcadeMode
-                  ? arcadeChallenge.notes.includes(bk.midi)
-                  : trainerMode === 'notes'
-                  ? targetNote === bk.midi
-                  : targetChord.notes.includes(bk.midi));
-              const isHeld = pressedSet.has(bk.midi);
-              const isFlashed = flashKey?.midi === bk.midi;
-              const cls =
-                isFlashed && flashKey.kind === 'err'
-                  ? 'mini-black--err'
-                  : isHeld || isFlashed
-                  ? 'mini-black--pressed'
-                  : isHint
-                  ? 'mini-black--lit'
-                  : '';
-              return (
-                <button
-                  key={bk.midi}
-                  type="button"
-                  aria-label={bk.lbl}
-                  style={{ left: `${bk.leftPct}%` }}
-                  className={`mini-black ${cls}`}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    evaluatePress(bk.midi, false);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      evaluatePress(bk.midi, false);
-                    }
-                  }}
-                />
-              );
-            })}
-          </div>
-
-          <div className="transport-group">
+          <div className="sub-tabs" role="tablist" aria-label="Tryb trenera">
             <button
               type="button"
-              className="btn btn--sm"
-              aria-pressed={ledHintOn}
-              onClick={handleToggleHint}
-              disabled={isArcadeMode && !arcadeActive}
+              role="tab"
+              className="sub-tab"
+              aria-selected={trainerMode === 'notes'}
+              onClick={() => switchMode('notes')}
             >
-              <Sparkles size={14} aria-hidden="true" />
-              {ledHintOn ? 'Ukryj podpowiedź LED' : 'Podświetl na Casio'}
+              Nuty
             </button>
-            {!isArcadeMode && (
+            <button
+              type="button"
+              role="tab"
+              className="sub-tab"
+              aria-selected={trainerMode === 'chords'}
+              onClick={() => switchMode('chords')}
+            >
+              Akordy
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="sub-tab"
+              aria-selected={false}
+              onClick={() => switchMode('storm')}
+            >
+              Burza 2:00
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="sub-tab"
+              aria-selected={false}
+              onClick={() => switchMode('streak')}
+            >
+              Seria bez błędu
+            </button>
+          </div>
+
+          <hr className="hrule" />
+
+          <div className="trainer-prompt">
+            <span className="trainer-prompt__sub">
+              {trainerMode === 'notes'
+                ? `Zagraj nutę — do powtórki dziś ${dueCount} kart`
+                : `Zagraj akord — do powtórki dziś ${dueCount} kart`}
+            </span>
+            <div className="trainer-prompt__target">
+              {trainerMode === 'notes' ? midiToNoteName(targetNote, notation) : targetChord.name}
+            </div>
+            <div className="trainer-prompt__notes">{activeNotesStr}</div>
+          </div>
+
+          {renderAtelierKeyboard(false)}
+
+          <div className="trainer-foot">
+            <span
+              className={`trainer-feedback ${
+                feedback.type === 'ok'
+                  ? 'trainer-feedback--ok'
+                  : feedback.type === 'err'
+                  ? 'trainer-feedback--err'
+                  : ''
+              }`}
+              role="status"
+              aria-live="polite"
+            >
+              {feedback.text}
+            </span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+              <button type="button" className="btn btn--sm" onClick={handleToggleHint}>
+                Podświetl na Casio
+              </button>
               <button
                 type="button"
-                className="btn btn--sm btn--quiet"
+                className="btn btn--ghost btn--sm"
                 onClick={() => advanceChallenge(trainerMode)}
               >
-                Następne (FSRS)
+                Następne
               </button>
-            )}
+            </div>
           </div>
         </aside>
       </div>

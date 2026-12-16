@@ -1,5 +1,5 @@
 {
-  "name": "klawisz-piano-studio",
+  "name": "piano-studio",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/retention.test.mjs"
+    "test": "node --test tests/retention.test.mjs",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "dependencies": {
     "lucide-react": "^1.47.0",
@@ -15,7 +17,11 @@
     "react-dom": "^19.2.5"
   },
   "devDependencies": {
+    "@storybook/addon-a11y": "^11.0.6",
+    "@storybook/addon-docs": "^11.0.6",
+    "@storybook/react-vite": "^11.0.6",
     "@vitejs/plugin-react": "^6.0.1",
+    "storybook": "^11.0.6",
     "vite": "^8.0.8"
   }
 }

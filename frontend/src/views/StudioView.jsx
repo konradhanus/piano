@@ -1,31 +1,16 @@
 /**
- * Studio View: The Signature Synthesia-style 61-key Casio LK-280 Falling Notes Workbench.
+ * Screens 01 & 02: Studio Practice Workbench (642px 61-key Stage + Progressive-Disclosure Tools Popover)
+ * and Serene Session Summary Overlay (1:1 Piano Studio Atelier v2).
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import {
-  Play,
-  Pause,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-  Repeat,
-  ListMusic,
-  ChevronRight,
-  Timer,
-  Sparkles,
-  Star,
-  Gift,
-  Crosshair,
-  Gauge,
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import FallingNotesStage from '../studio/FallingNotesStage.jsx';
 import { formatTime, midiToNoteName } from '../utils/musicTheory.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { casioMidi } from '../midi/casioMidi.js';
 import { getTodayKey, recordPracticeResult } from '../utils/storage.js';
 import { masteryTracker } from '../utils/masteryTracker.js';
-import { computePbDelta, getNearMissMessage, launchConfetti } from '../retention/rhythmScoring.js';
+import { getNearMissMessage, launchConfetti } from '../retention/rhythmScoring.js';
 import { getMemoryStatus } from '../retention/fsrsEngine.js';
 import {
   STAGE_THEMES,
@@ -38,8 +23,6 @@ import {
   detectWeakSpotRange,
   evaluateLoopDdaStep,
 } from '../retention/practiceDdaEngine.js';
-import QuestsBar from '../components/QuestsBar.jsx';
-import { getZeigarnikHook } from '../retention/questEngine.js';
 import { rankRecommendedSongs } from '../retention/recommenderBandit.js';
 
 export default function StudioView({
@@ -49,7 +32,6 @@ export default function StudioView({
   prefs,
   onUpdatePrefs,
   midiState,
-  onOpenMidiModal,
   onOpenLibrary,
   onSelectSong,
   allSongs = [],
@@ -63,7 +45,6 @@ export default function StudioView({
   onFsrsUpdated,
   rewards,
   onRewardsUpdated,
-  onOpenRewardsModal,
   questsState,
   onQuestEvent,
   mastery,
@@ -79,6 +60,7 @@ export default function StudioView({
   const [loopRange, setLoopRange] = useState({ a: null, b: null });
   const [seekState, setSeekState] = useState({ version: 0, sec: 0 });
   const [waitNotes, setWaitNotes] = useState(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [stats, setStats] = useState({
     hits: 0,
     perfect: 0,
@@ -97,9 +79,9 @@ export default function StudioView({
   const [rearranging, setRearranging] = useState(false);
   const [mistakeEvents, setMistakeEvents] = useState([]);
   const [autoTempoFlow, setAutoTempoFlow] = useState(false);
-  const [ddaToast, setDdaToast] = useState('');
+  const toolsRef = useRef(null);
 
-  // Reset local studio controls when song or lesson changes
+  // Reset local studio state when song or lesson changes
   useEffect(() => {
     setIsPlaying(false);
     setLoopRange({ a: null, b: null });
@@ -109,7 +91,6 @@ export default function StudioView({
     setWaitNotes(null);
     setMistakeEvents([]);
     setAutoTempoFlow(false);
-    setDdaToast('');
     if (activeLesson?.handMode) {
       setHandMode(activeLesson.handMode);
       setMode('wait');
@@ -117,6 +98,16 @@ export default function StudioView({
       setHandMode('both');
     }
   }, [song?.id, activeLesson?.id]);
+
+  // Close Tools popover on Escape
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setToolsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toolsOpen]);
 
   // Global keyboard shortcuts inside Studio (Space = Play/Pause, R = Restart)
   useEffect(() => {
@@ -182,7 +173,6 @@ export default function StudioView({
       });
       masteryTracker.recordSongCompleted();
 
-      // Update Daily Quests & award XP proportional to performance
       const directXp =
         res.gradeInfo.grade === 'SS'
           ? 85
@@ -202,7 +192,6 @@ export default function StudioView({
         directXp,
       });
 
-      // Roll PRD Variable Ratio Mystery Drop
       const dropRoll = rollMysteryDrop(rewards, {
         todayKey: getTodayKey(),
         accuracyPct: res.accuracy,
@@ -238,7 +227,7 @@ export default function StudioView({
         res.gradeInfo.grade === 'S' ||
         res.gradeInfo.fullCombo;
       if (shouldCelebrate) {
-        launchConfetti({ count: dropRoll.dropped || res.gradeInfo.grade === 'SS' ? 125 : 85 });
+        launchConfetti({ count: dropRoll.dropped || res.gradeInfo.grade === 'SS' ? 120 : 80 });
         pianoSynth.playRewardChime(dropRoll.dropped ? 'drop' : 'victory');
         casioMidi.playVictoryLedWave('victory');
       }
@@ -249,14 +238,10 @@ export default function StudioView({
         score: res.score,
         grade: res.gradeInfo.grade,
         gradeLabel: res.gradeInfo.label,
-        gradeColor: res.gradeInfo.color,
         fullCombo: res.gradeInfo.fullCombo,
         isNewPb: res.isNewPb,
-        scoreDelta: res.scoreDelta,
         nearMiss,
         maxStreak: finalStats.maxStreak || 0,
-        hits: finalStats.hits || 0,
-        totalTarget: finalStats.totalTarget || 0,
         nextReviewDays: res.songFsrsResult?.intervalDays ?? null,
         droppedItem: dropRoll.dropped ? dropRoll.item : null,
         newBadges: dropRoll.newBadges || [],
@@ -295,7 +280,6 @@ export default function StudioView({
     ]
   );
 
-  // Dynamic Difficulty Adjustment (Auto-Tempo Ramp / Flow Channel) on every completed A-B loop pass
   const handleLoopPassComplete = useCallback(
     (passStats) => {
       if (!autoTempoFlow) return;
@@ -306,7 +290,6 @@ export default function StudioView({
         wrong: passStats.wrong,
         targetTempo: 1.0,
       });
-      setDdaToast(step.message);
       if (step.nextTempo !== tempoScale) {
         setTempoScale(step.nextTempo);
       }
@@ -316,7 +299,7 @@ export default function StudioView({
       if (step.reachedTarget && rewards) {
         const badgeRoll = rollMysteryDrop(rewards, {
           todayKey: getTodayKey(),
-          accuracyPct: 0, // badge-only grant without consuming drop cap
+          accuracyPct: 0,
           flowRampCompleted: true,
         });
         onRewardsUpdated?.(badgeRoll.state);
@@ -324,11 +307,6 @@ export default function StudioView({
       }
     },
     [autoTempoFlow, tempoScale, rewards, onRewardsUpdated]
-  );
-
-  const liveWeakSpot = useMemo(
-    () => detectWeakSpotRange(mistakeEvents, duration, song?.bpm || 100, song?.timeSignature?.[0] || 4),
-    [mistakeEvents, duration, song?.bpm, song?.timeSignature]
   );
 
   const timelineMistakeTicks = useMemo(
@@ -348,22 +326,16 @@ export default function StudioView({
     return picks[0] || null;
   }, [allSongs, progress, fsrsCards, favorites, glickoRating, song?.id]);
 
-  const handlePracticeWeakSpot = useCallback(
-    (spot) => {
-      if (!spot) return;
-      pianoSynth.unlock();
-      setCompletion(null);
-      setLoopRange({ a: spot.a, b: spot.b });
-      setTempoScale(spot.recommendedTempo || 0.7);
-      setAutoTempoFlow(true);
-      setDdaToast(
-        `Izolacja taktów ${spot.barFrom}–${spot.barTo} w tempie 70% z włączonym Auto-Tempo Flow (+5% za każde czyste przejście)!`
-      );
-      setSeekState((s) => ({ version: s.version + 1, sec: spot.a }));
-      setIsPlaying(true);
-    },
-    []
-  );
+  const handlePracticeWeakSpot = useCallback((spot) => {
+    if (!spot) return;
+    pianoSynth.unlock();
+    setCompletion(null);
+    setLoopRange({ a: spot.a, b: spot.b });
+    setTempoScale(spot.recommendedTempo || 0.7);
+    setAutoTempoFlow(true);
+    setSeekState((s) => ({ version: s.version + 1, sec: spot.a }));
+    setIsPlaying(true);
+  }, []);
 
   const handlePresetSwitch = async (preset) => {
     if (!onChangeYouTubePreset || rearranging) return;
@@ -394,32 +366,53 @@ export default function StudioView({
   const effBpm = Math.round((song?.bpm || 100) * tempoScale);
   const totalAttempted = stats.hits + stats.missed + stats.wrong;
   const liveAccuracy = totalAttempted > 0 ? Math.round((stats.hits / totalAttempted) * 100) : 100;
-  const prevBestScore = progress?.songScores?.[song?.id]?.bestScore || 0;
-  const pbDelta = computePbDelta(stats.score || 0, prevBestScore, stats.hits + stats.missed, stats.totalTarget || 1);
-  const progressRatio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
+  const progressPct = duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
   const isBackendCustomSong = song?.source === 'youtube' || song?.source === 'upload';
+
+  // Split active wait notes cleanly into right hand and left hand hints
+  const rhWait = (waitNotes || []).filter((n) => n.hand !== 'left');
+  const lhWait = (waitNotes || []).filter((n) => n.hand === 'left');
+  const formatHandHint = (list, label) => {
+    if (!list.length) return null;
+    const names = list.map((n) => midiToNoteName(n.pitch, prefs.notation)).join(' + ');
+    const fingers = prefs.showFingers ? list.map((n) => n.finger).filter(Boolean) : [];
+    const fTxt =
+      fingers.length > 1
+        ? ` (palce ${fingers.join(', ')})`
+        : fingers.length === 1
+        ? ` (palec ${fingers[0]})`
+        : '';
+    return `${label} ${names}${fTxt}`;
+  };
+
+  const rhHintStr = formatHandHint(rhWait, 'Prawa');
+  const lhHintStr = formatHandHint(lhWait, 'Lewa');
+  const questsDoneCount = (questsState?.quests || []).filter((q) => q.completed).length;
 
   return (
     <>
-      <div className="studio-header">
-        <div className="studio-song-meta">
+      {/* Calm Editorial Song Header + Hairline Telemetry (1:1 Screen 01) */}
+      <div className="studio-song-row">
+        <div className="studio-song-left">
+          <h1 className="studio-song-title">{song?.title || 'Wybierz utwór'}</h1>
+          <span className="studio-song-meta">
+            {song?.artist}
+            {song?.keySignature ? `, ${song.keySignature}` : ''}
+          </span>
           {song?.id && onToggleFavorite && (
             <button
               type="button"
-              className={`star-btn ${isFavorite ? 'star-btn--active' : ''}`}
+              className={`studio-fav-btn ${isFavorite ? 'studio-fav-btn--on' : ''}`}
               onClick={onToggleFavorite}
               aria-pressed={isFavorite}
               aria-label={isFavorite ? 'Usuń utwór z ulubionych' : 'Dodaj utwór do ulubionych'}
-              title={isFavorite ? 'W ulubionych (przypięty na górze listy)' : 'Dodaj do ulubionych ★'}
+              title={isFavorite ? 'W ulubionych' : 'Dodaj do ulubionych'}
             >
-              <Star size={17} aria-hidden="true" fill={isFavorite ? 'currentColor' : 'none'} />
+              {isFavorite ? '★' : '☆'}
             </button>
           )}
-          <h1 className="studio-song-title">{song?.title || 'Wybierz utwór'}</h1>
-          <span className="studio-song-artist">{song?.artist}</span>
-          {song?.keySignature && <span className="studio-song-artist">{song.keySignature}</span>}
           {isBackendCustomSong && (
-            <div className="seg-group" role="group" aria-label="Poziom aranżacji utworu z YouTube">
+            <div className="seg-group seg-group--walnut" role="group" aria-label="Poziom aranżacji">
               {[
                 ['easy', 'Łatwy'],
                 ['medium', 'Średni'],
@@ -441,102 +434,62 @@ export default function StudioView({
         </div>
 
         <div className="studio-telemetry">
-          <div className="tele-stat">
-            <span className="tele-stat__label">Punkty (ScoreV2)</span>
-            <span className="tele-stat__val mono num">
-              {(stats.score || 0).toLocaleString('pl-PL')}
-              {pbDelta && (
-                <span className={`pb-delta ${pbDelta.ahead ? 'pb-delta--up' : 'pb-delta--down'}`}>
-                  {pbDelta.ahead ? '▲' : '▼'} {pbDelta.formatted}
-                </span>
-              )}
-            </span>
+          <div className="tele-col">
+            <span className="tele-col__label">Punkty</span>
+            <span className="tele-col__val">{(stats.score || 0).toLocaleString('pl-PL')}</span>
           </div>
-          <div className="tele-stat">
-            <span className="tele-stat__label">Trafność</span>
-            <span className="tele-stat__val">{liveAccuracy}%</span>
+          <span className="vrule" style={{ height: 26 }} aria-hidden="true" />
+          <div className="tele-col">
+            <span className="tele-col__label">Trafność</span>
+            <span className="tele-col__val tele-col__val--sage">{liveAccuracy}%</span>
           </div>
-          <div className="tele-stat">
-            <span className="tele-stat__label">Seria</span>
-            <span className="tele-stat__val">
-              {stats.streak}
-              {stats.feverLabel && <span className="fever-chip">{stats.feverLabel}</span>}
-            </span>
+          <span className="vrule" style={{ height: 26 }} aria-hidden="true" />
+          <div className="tele-col">
+            <span className="tele-col__label">Seria</span>
+            <span className="tele-col__val tele-col__val--brass">{stats.streak}</span>
           </div>
-          <div className="tele-stat">
-            <span className="tele-stat__label">Czas</span>
-            <span className="tele-stat__val">
-              {formatTime(currentTime)} / {formatTime(duration)}
-            </span>
-          </div>
-          <button type="button" className="btn btn--sm btn--quiet" onClick={onOpenLibrary}>
-            <ListMusic size={15} aria-hidden="true" />
+          <span className="vrule" style={{ height: 26 }} aria-hidden="true" />
+          <button type="button" className="btn btn--sm" onClick={onOpenLibrary}>
             Zmień utwór
           </button>
         </div>
       </div>
 
-      {activeLesson?.tip && (
-        <div className="lesson-tip-bar">
-          <span>
-            <strong>Wskazówka do lekcji:</strong> {activeLesson.tip}
-          </span>
-          {nextLesson && (
-            <button
-              type="button"
-              className="btn btn--sm btn--quiet"
-              onClick={() => onSelectLesson(nextLesson)}
-            >
-              Następna lekcja
-              <ChevronRight size={15} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      )}
-
-      <div className="wait-banner" role="status" aria-live="polite">
-        <div className="wait-banner__text">
+      {/* Full-Bleed 61-Key Synthesia Stage (~642px at 1440×900) */}
+      <div className="studio-stage-shell">
+        <div className="wait-prompt-strip" role="status" aria-live="polite">
           {waitNotes && waitNotes.length > 0 ? (
             <>
-              <span>Naciśnij podświetlone klawisze:</span>
-              {waitNotes.map((n, idx) => (
-                <span
-                  key={`${n.pitch}-${idx}`}
-                  className={`wait-key-chip ${n.hand === 'left' ? 'wait-key-chip--left' : 'wait-key-chip--right'}`}
-                >
-                  {midiToNoteName(n.pitch, prefs.notation)}
-                  {prefs.showFingers && n.finger ? ` (palec ${n.finger})` : ''}
-                </span>
-              ))}
+              <span>Zagraj podświetlone klawisze</span>
+              <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+              {rhHintStr && <span className="wait-prompt-strip__rh">{rhHintStr}</span>}
+              {lhHintStr && <span className="wait-prompt-strip__lh">{lhHintStr}</span>}
+            </>
+          ) : activeLesson?.tip ? (
+            <>
+              <span>Wskazówka lekcji</span>
+              <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+              <span style={{ color: 'var(--at-ivory)' }}>{activeLesson.tip}</span>
             </>
           ) : isPlaying ? (
             <span>
               {mode === 'wait'
-                ? 'Tryb czekania aktywny: spadające nuty zatrzymają się na linii, aż zagrasz właściwy klawisz.'
+                ? 'Tryb czekania — nuty zatrzymają się na linii, aż zagrasz właściwy klawisz'
                 : mode === 'rhythm'
-                ? 'Tryb rytmiczny: graj równo ze spadającymi blokami.'
-                : 'Odsłuch demonstracyjny: obserwuj układ palców i zapalane diody na Casio LK-280.'}
+                ? 'Tryb w rytmie — graj równo ze spadającymi nutami'
+                : 'Odsłuch demonstracyjny — obserwuj palcowanie i diody Casio LK-280'}
             </span>
           ) : (
-            <span>
-              Naciśnij Spację lub przycisk Graj.{' '}
-              {midiState.isConnected
-                ? `Casio LK-280 gotowe do podświetlania klawiszy (Lewa Ch ${midiState.settings.leftChannel}, Prawa Ch ${midiState.settings.rightChannel}).`
-                : 'Możesz podłączyć Casio LK-280 przez USB lub grać klawiaturą komputera (Z do M, Q do P) i myszką.'}
-            </span>
+            <>
+              <span>Zagraj podświetlone klawisze</span>
+              <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+              <span className="wait-prompt-strip__rh">
+                {midiState.isConnected ? 'Casio LK-280 gotowe (Ch 3 / 4)' : 'Spacja — start gry (lub Z–M, Q–P)'}
+              </span>
+            </>
           )}
         </div>
 
-        {!midiState.isConnected && (
-          <button type="button" className="btn btn--sm" onClick={onOpenMidiModal}>
-            <Sparkles size={14} aria-hidden="true" />
-            Podłącz Casio LK-280
-          </button>
-        )}
-      </div>
-
-      {/* Signature 61-Key Falling Notes Stage */}
-      <div className="stage-shell">
         <FallingNotesStage
           song={song}
           mode={mode}
@@ -565,164 +518,167 @@ export default function StudioView({
           onStopRequest={() => setIsPlaying(false)}
         />
 
-        {completion && (
-          <div className="stage-complete" role="region" aria-label="Podsumowanie ćwiczenia">
-            <div className="stage-complete__panel stage-complete__panel--rich">
-              <div className="grade-hero">
-                <div
-                  className={`grade-emblem grade-emblem--${completion.grade}`}
-                  style={{ '--grade-col': completion.gradeColor }}
-                >
-                  {completion.grade}
-                </div>
-                <div className="grade-hero__meta">
-                  <div className="grade-hero__badges">
-                    {completion.isNewPb && <span className="pb-badge">NOWY REKORD PB</span>}
-                    {completion.fullCombo && <span className="fc-badge">FULL COMBO</span>}
-                    {completion.nextReviewDays && (
-                      <span className="mem-pill mem-pill--fresh mono">
-                        FSRS: kolejna powtórka za {completion.nextReviewDays} dni
-                      </span>
-                    )}
-                  </div>
-                  <h2>{completion.gradeLabel || 'Utwór ukończony'}</h2>
-                  <p className="view-header__sub">{completion.nearMiss}</p>
-                </div>
-              </div>
+        {/* Progressive-Disclosure Studio Tools Popover (1:1 Screen 01) */}
+        {toolsOpen && (
+          <div ref={toolsRef} className="tools-popover" role="dialog" aria-label="Narzędzia ćwiczenia">
+            <div className="tools-popover__title">Narzędzia ćwiczenia</div>
+            <hr className="hrule" />
 
-              <div className="stage-complete__stats">
-                <div className="stage-complete__metric">
-                  <span className="stage-complete__num mono num">
-                    {(completion.score || 0).toLocaleString('pl-PL')}
-                  </span>
-                  <span className="stage-complete__label">ScoreV2</span>
-                </div>
-                <div className="stage-complete__metric">
-                  <span className="stage-complete__num">{completion.accuracy}%</span>
-                  <span className="stage-complete__label">Trafność</span>
-                </div>
-                <div className="stage-complete__metric">
-                  <span className="stage-complete__num">{completion.maxStreak}×</span>
-                  <span className="stage-complete__label">Najdłuższa seria</span>
-                </div>
-                <div className="stage-complete__metric">
-                  <span className="stage-complete__num">{completion.stars}/3 ★</span>
-                  <span className="stage-complete__label">Gwiazdki</span>
-                </div>
-              </div>
-
-              {completion.droppedItem ? (
-                <div className="drop-reveal-card" role="status">
-                  <Gift size={18} aria-hidden="true" style={{ color: 'var(--color-accent)', flexShrink: 0 }} />
-                  <div style={{ flex: 1, textAlign: 'left' }}>
-                    <div className="drop-reveal-card__title">
-                      ZŁOTY DROP (PRD): {completion.droppedItem.name}
-                    </div>
-                    <div className="song-cell-sub">{completion.droppedItem.desc}</div>
-                  </div>
-                  {(completion.droppedItem.kind === 'voice' || completion.droppedItem.kind === 'theme') && (
+            <div className="tools-popover__row">
+              <span>Pętla fragmentu A–B</span>
+              <div className="tools-popover__loop-actions">
+                {loopRange.a !== null && loopRange.b !== null ? (
+                  <>
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--at-steel)' }}>
+                      {formatTime(loopRange.a)} – {formatTime(loopRange.b)}
+                    </span>
                     <button
                       type="button"
-                      className="btn btn--sm btn--primary"
+                      className="tools-popover__mini-btn"
                       onClick={() => {
-                        if (completion.droppedItem.kind === 'voice') {
-                          onUpdatePrefs({ synthVoice: completion.droppedItem.id });
-                        } else {
-                          onUpdatePrefs({ stageTheme: completion.droppedItem.id });
-                        }
+                        setLoopRange({ a: null, b: null });
+                        setAutoTempoFlow(false);
                       }}
+                      title="Wyczyść pętlę"
                     >
-                      Załóż teraz
+                      ×
                     </button>
-                  )}
-                </div>
-              ) : (
-                <div className="drop-pity-hint song-cell-sub mono">
-                  Szansa na kolejny Złoty Drop (PRD): <strong>{completion.nextDropPct}%</strong>
-                  {completion.newBadges?.length > 0 && (
-                    <span> · Nowa odznaka: {completion.newBadges.map((b) => b.name).join(', ')}!</span>
-                  )}
-                </div>
-              )}
-
-              {questsState && (
-                <div style={{ width: '100%' }}>
-                  <QuestsBar questsState={questsState} compact />
-                  {(() => {
-                    const hook = getZeigarnikHook(questsState);
-                    return hook ? (
-                      <div className="zeigarnik-hint mono">{hook.message}</div>
-                    ) : null;
-                  })()}
-                </div>
-              )}
-
-              <div className="stage-complete__actions">
-                {completion.weakSpot && (
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    onClick={() => handlePracticeWeakSpot(completion.weakSpot)}
-                  >
-                    <Crosshair size={15} aria-hidden="true" />
-                    Przećwicz trudny fragment (takt {completion.weakSpot.barFrom}–{completion.weakSpot.barTo} · 70%)
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={`btn ${completion.weakSpot ? '' : 'btn--primary'}`}
-                  onClick={handleRestart}
-                >
-                  <RotateCcw size={15} aria-hidden="true" />
-                  Zagraj ponownie
-                </button>
-                {nextLesson ? (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      setCompletion(null);
-                      onSelectLesson(nextLesson);
-                    }}
-                  >
-                    Następna lekcja
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </button>
-                ) : nextRecommendedSong && onSelectSong ? (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      setCompletion(null);
-                      onSelectSong(nextRecommendedSong.song);
-                    }}
-                    title={`Ranker: ${nextRecommendedSong.reason}`}
-                  >
-                    Następny: {nextRecommendedSong.song.title.slice(0, 22)}
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </button>
+                  </>
                 ) : (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      setCompletion(null);
-                      onOpenLibrary();
-                    }}
-                  >
-                    Wybierz kolejny utwór
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={`tools-popover__mini-btn ${loopRange.a !== null ? 'tools-popover__mini-btn--on' : ''}`}
+                      onClick={handleSetLoopA}
+                    >
+                      {loopRange.a !== null ? `A ${formatTime(loopRange.a)}` : 'Punkt A'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`tools-popover__mini-btn ${loopRange.b !== null ? 'tools-popover__mini-btn--on' : ''}`}
+                      onClick={handleSetLoopB}
+                    >
+                      Punkt B
+                    </button>
+                  </>
                 )}
               </div>
+            </div>
+
+            <div className="tools-popover__row">
+              <span>Auto-Tempo Flow (+5%)</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoTempoFlow}
+                className="toggle-switch"
+                onClick={() => setAutoTempoFlow((v) => !v)}
+              >
+                <span className="toggle-switch__knob" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="tools-popover__row">
+              <span>Numeracja palców (1–5)</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(prefs.showFingers)}
+                className="toggle-switch"
+                onClick={() => onUpdatePrefs({ showFingers: !prefs.showFingers })}
+              >
+                <span className="toggle-switch__knob" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="tools-popover__row tools-popover__row--muted">
+              <span>Metronom</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(prefs.metronomeOn)}
+                className="toggle-switch"
+                onClick={() => onUpdatePrefs({ metronomeOn: !prefs.metronomeOn })}
+              >
+                <span className="toggle-switch__knob" aria-hidden="true" />
+              </button>
+            </div>
+
+            <hr className="hrule" />
+
+            <div className="tools-popover__row tools-popover__row--muted">
+              <label htmlFor="tool-voice">Brzmienie</label>
+              <select
+                id="tool-voice"
+                className="tools-popover__select"
+                value={prefs.synthVoice || 'acoustic'}
+                onChange={(e) => onUpdatePrefs({ synthVoice: e.target.value })}
+              >
+                {SYNTH_VOICES.map((v) => {
+                  const owned = (rewards?.unlockedVoices || ['acoustic']).includes(v.id);
+                  return (
+                    <option key={v.id} value={v.id} disabled={!owned}>
+                      {v.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="tools-popover__row tools-popover__row--muted">
+              <label htmlFor="tool-range">Zakres i notacja</label>
+              <div style={{ display: 'inline-flex', gap: 8 }}>
+                <select
+                  id="tool-range"
+                  className="tools-popover__select"
+                  style={{ fontWeight: 400 }}
+                  value={prefs.keyRange}
+                  onChange={(e) => onUpdatePrefs({ keyRange: e.target.value })}
+                >
+                  <option value="61">61 klawiszy</option>
+                  <option value="88">88 klawiszy</option>
+                </select>
+                <select
+                  aria-label="Notacja nut"
+                  className="tools-popover__select"
+                  style={{ fontWeight: 400 }}
+                  value={prefs.notation}
+                  onChange={(e) => onUpdatePrefs({ notation: e.target.value })}
+                >
+                  <option value="pl">polska</option>
+                  <option value="intl">intl</option>
+                  <option value="solfege">solfeż</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="tools-popover__row tools-popover__row--muted">
+              <label htmlFor="tool-theme">Paleta sceny</label>
+              <select
+                id="tool-theme"
+                className="tools-popover__select"
+                style={{ fontWeight: 400 }}
+                value={prefs.stageTheme || 'ribbon'}
+                onChange={(e) => onUpdatePrefs({ stageTheme: e.target.value })}
+              >
+                {STAGE_THEMES.map((t) => {
+                  const owned = (rewards?.unlockedThemes || ['ribbon']).includes(t.id);
+                  return (
+                    <option key={t.id} value={t.id} disabled={!owned}>
+                      {t.name}
+                    </option>
+                  );
+                })}
+              </select>
             </div>
           </div>
         )}
       </div>
 
-      {/* Timeline Scrubber, Sections & A-B Loop */}
-      <div className="timeline-bar">
-        <div className="timeline-row">
-          <span className="mono song-cell-sub">{formatTime(currentTime)}</span>
+      {/* Calm Unified Bottom Transport Bar (1:1 Screen 01) */}
+      <div className="transport-bar">
+        <div className="transport-timeline">
+          <span className="transport-time">{formatTime(currentTime)}</span>
           <div
             className="timeline-track"
             role="slider"
@@ -747,169 +703,68 @@ export default function StudioView({
                   }}
                 />
               )}
+              <div className="timeline-fill" style={{ width: `${progressPct}%` }} />
               {timelineMistakeTicks.map((mk, idx) => (
                 <span
                   key={`${mk.pct}-${idx}`}
-                  className="timeline-mistake-tick"
+                  className="timeline-mistake"
                   style={{ left: `${mk.pct}%` }}
-                  title="Miejsce błędu (kliknij „Przećwicz trudny fragment”, aby zapętlić)"
+                  title="Miejsce potknięcia"
                 />
               ))}
-              <div
-                className="timeline-fill"
-                style={{ transform: `scaleX(${progressRatio})` }}
-              />
+              <span className="timeline-thumb" style={{ left: `${progressPct}%` }} />
             </div>
           </div>
-          <span className="mono song-cell-sub">{formatTime(duration)}</span>
+          <span className="transport-time transport-time--end">{formatTime(duration)}</span>
         </div>
 
-        <div className="timeline-sections">
-          <div className="section-chips">
-            {(song?.sections || []).map((sec, idx) => (
-              <button
-                key={`${sec.label}-${idx}`}
-                type="button"
-                className="section-chip"
-                onClick={() => handleSeek(sec.time)}
-              >
-                {sec.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="section-chips">
-            <button
-              type="button"
-              className={`section-chip ${loopRange.a !== null ? 'section-chip--active' : ''}`}
-              onClick={handleSetLoopA}
-            >
-              <Repeat size={12} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />
-              {loopRange.a !== null ? `A: ${formatTime(loopRange.a)}` : 'Pętla A'}
+        <div className="transport-controls">
+          <div className="transport-left">
+            <button type="button" className="btn btn--primary" style={{ padding: '7px 20px' }} onClick={handleTogglePlay}>
+              {isPlaying ? 'Pauza' : 'Graj'}
             </button>
-            <button
-              type="button"
-              className={`section-chip ${loopRange.b !== null ? 'section-chip--active' : ''}`}
-              onClick={handleSetLoopB}
-            >
-              {loopRange.b !== null ? `B: ${formatTime(loopRange.b)}` : 'Pętla B'}
+            <button type="button" className="btn btn--ghost" style={{ padding: '7px 10px' }} onClick={handleRestart}>
+              Od początku
             </button>
-            {(loopRange.a !== null || loopRange.b !== null) && (
-              <>
+            <span className="vrule" style={{ height: 18 }} aria-hidden="true" />
+            <div className="seg-group" role="group" aria-label="Tryb gry">
+              {[
+                ['wait', 'Czekaj'],
+                ['rhythm', 'W rytmie'],
+                ['demo', 'Odsłuch'],
+              ].map(([val, lbl]) => (
                 <button
+                  key={val}
                   type="button"
-                  className={`section-chip ${autoTempoFlow ? 'section-chip--flow' : ''}`}
-                  aria-pressed={autoTempoFlow}
-                  onClick={() => {
-                    const next = !autoTempoFlow;
-                    setAutoTempoFlow(next);
-                    setDdaToast(
-                      next
-                        ? 'Auto-Tempo Flow aktywne: +5% tempa po każdym czystym przejściu pętli (≥95%)!'
-                        : ''
-                    );
-                  }}
-                  title="Dynamiczne dostosowanie tempa: +5% przy ≥95% trafności, -5% przy <75%"
+                  className="seg-btn"
+                  aria-pressed={mode === val}
+                  onClick={() => setMode(val)}
                 >
-                  <Gauge size={12} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />
-                  Auto-Tempo Flow: {autoTempoFlow ? 'Wł.' : 'Wył.'}
+                  {lbl}
                 </button>
+              ))}
+            </div>
+            <div className="seg-group" role="group" aria-label="Wybór ręki">
+              {[
+                ['both', 'Obie ręce'],
+                ['right', 'Prawa'],
+                ['left', 'Lewa'],
+              ].map(([val, lbl]) => (
                 <button
+                  key={val}
                   type="button"
-                  className="section-chip"
-                  onClick={() => {
-                    setLoopRange({ a: null, b: null });
-                    setAutoTempoFlow(false);
-                    setDdaToast('');
-                  }}
+                  className="seg-btn"
+                  aria-pressed={handMode === val}
+                  onClick={() => setHandMode(val)}
                 >
-                  Wyczyść pętlę
+                  {lbl}
                 </button>
-              </>
-            )}
-            {liveWeakSpot && (
-              <button
-                type="button"
-                className="section-chip section-chip--weak"
-                onClick={() => handlePracticeWeakSpot(liveWeakSpot)}
-                title="Monkeytype Weak-Spot Drill: automatycznie zapętla najsłabsze takty w tempie 70% z Auto-Tempo"
-              >
-                <Crosshair size={12} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />
-                Trudny fragment (takt {liveWeakSpot.barFrom}–{liveWeakSpot.barTo})
-              </button>
-            )}
-          </div>
-        </div>
-        {ddaToast && (
-          <div className="dda-toast mono" role="status" aria-live="polite">
-            <Gauge size={13} aria-hidden="true" style={{ color: 'var(--color-accent)', flexShrink: 0 }} />
-            <span>{ddaToast}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Machined Transport & Practice Deck */}
-      <div className="transport-deck">
-        <div className="transport-group">
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={handleTogglePlay}
-          >
-            {isPlaying ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-            {isPlaying ? 'Pauza' : 'Graj'}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn--icon"
-            onClick={handleRestart}
-            aria-label="Od początku"
-            title="Od początku (R)"
-          >
-            <RotateCcw size={16} aria-hidden="true" />
-          </button>
-
-          <div className="seg-group" role="group" aria-label="Tryb ćwiczenia">
-            {[
-              ['wait', 'Czekaj na mnie'],
-              ['rhythm', 'W rytmie'],
-              ['demo', 'Odsłuch'],
-            ].map(([val, lbl]) => (
-              <button
-                key={val}
-                type="button"
-                className="seg-btn"
-                aria-pressed={mode === val}
-                onClick={() => setMode(val)}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="transport-group">
-          <div className="seg-group" role="group" aria-label="Wybór ręki">
-            {[
-              ['both', 'Obie ręce'],
-              ['right', 'Prawa'],
-              ['left', 'Lewa'],
-            ].map(([val, lbl]) => (
-              <button
-                key={val}
-                type="button"
-                className="seg-btn"
-                aria-pressed={handMode === val}
-                onClick={() => setHandMode(val)}
-              >
-                {lbl}
-              </button>
-            ))}
+              ))}
+            </div>
           </div>
 
-          <div className="tempo-control">
-            <label htmlFor="tempo-slider" className="song-cell-sub">
+          <div className="transport-right">
+            <label htmlFor="tempo-slider" style={{ fontSize: 13, color: 'var(--at-felt)' }}>
               Tempo
             </label>
             <input
@@ -918,158 +773,185 @@ export default function StudioView({
               min={0.35}
               max={1.4}
               step={0.05}
-              className="range-input"
+              className="atelier-range"
+              style={{
+                width: 100,
+                background: `linear-gradient(to right, var(--at-brass) ${Math.round(((tempoScale - 0.35) / 1.05) * 100)}%, var(--at-active) ${Math.round(((tempoScale - 0.35) / 1.05) * 100)}%)`,
+              }}
               value={tempoScale}
               onChange={(e) => setTempoScale(Number(e.target.value))}
             />
-            <span className="tempo-control__val">
-              {Math.round(tempoScale * 100)}% ({effBpm} BPM)
+            <span className="tempo-readout">
+              {Math.round(tempoScale * 100)}% &nbsp;{effBpm} BPM
             </span>
+            <span className="vrule" style={{ height: 18 }} aria-hidden="true" />
+            <button
+              type="button"
+              className={`btn btn--sm ${toolsOpen ? 'btn--active-tool' : ''}`}
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((o) => !o)}
+            >
+              Narzędzia
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Subtle Secondary Preferences Strip */}
-      <div className="studio-options-row">
-        <div className="transport-group">
-          <button
-            type="button"
-            className={`btn btn--sm ${prefs.metronomeOn ? '' : 'btn--quiet'}`}
-            aria-pressed={prefs.metronomeOn}
-            onClick={() => onUpdatePrefs({ metronomeOn: !prefs.metronomeOn })}
-          >
-            <Timer size={14} aria-hidden="true" />
-            Metronom: {prefs.metronomeOn ? 'Wł.' : 'Wył.'}
-          </button>
+      {/* Screen 02: Serene Editorial Session Summary Overlay (1:1 FigCraft Parity) */}
+      {completion && (
+        <div className="summary-overlay" role="dialog" aria-modal="true" aria-label="Podsumowanie sesji">
+          <div className="summary-sheet">
+            <div className="summary-head">
+              <div>
+                <div className="summary-kicker">
+                  {completion.isNewPb ? 'Utwór ukończony — nowy rekord osobisty' : 'Utwór ukończony'}
+                </div>
+                <h2 className="summary-title">{song?.title}</h2>
+                <p className="summary-sub">
+                  {completion.nearMiss}
+                  {completion.nextReviewDays
+                    ? ` Kolejna powtórka FSRS zaplanowana za ${completion.nextReviewDays} dni.`
+                    : ''}
+                </p>
+              </div>
+              <div className="summary-grade" aria-label={`Ocena ${completion.grade}`}>
+                {completion.grade}
+              </div>
+            </div>
 
-          <button
-            type="button"
-            className={`btn btn--sm ${prefs.showFingers ? '' : 'btn--quiet'}`}
-            aria-pressed={prefs.showFingers}
-            onClick={() => onUpdatePrefs({ showFingers: !prefs.showFingers })}
-          >
-            Palce (1-5): {prefs.showFingers ? 'Pokaż' : 'Ukryj'}
-          </button>
+            <hr className="hrule" />
 
-          {handMode !== 'both' && (
-            <button
-              type="button"
-              className={`btn btn--sm ${prefs.accompanyOtherHand ? '' : 'btn--quiet'}`}
-              aria-pressed={prefs.accompanyOtherHand}
-              onClick={() => onUpdatePrefs({ accompanyOtherHand: !prefs.accompanyOtherHand })}
-            >
-              Akompaniament: {prefs.accompanyOtherHand ? 'Tak' : 'Nie'}
-            </button>
-          )}
+            <div className="summary-metrics">
+              <div className="summary-metric">
+                <span className="summary-metric__label">Wynik ScoreV2</span>
+                <span className="summary-metric__val">
+                  {(completion.score || 0).toLocaleString('pl-PL')}
+                </span>
+              </div>
+              <span className="vrule" style={{ height: 46 }} aria-hidden="true" />
+              <div className="summary-metric">
+                <span className="summary-metric__label">Trafność</span>
+                <span className="summary-metric__val summary-metric__val--sage">
+                  {String(completion.accuracy).replace('.', ',')}%
+                </span>
+              </div>
+              <span className="vrule" style={{ height: 46 }} aria-hidden="true" />
+              <div className="summary-metric">
+                <span className="summary-metric__label">Najdłuższa seria</span>
+                <span className="summary-metric__val">
+                  <span>{completion.maxStreak}</span>
+                  <span className="summary-metric__unit">nuty</span>
+                </span>
+              </div>
+              <span className="vrule" style={{ height: 46 }} aria-hidden="true" />
+              <div className="summary-metric">
+                <span className="summary-metric__label">Ocena gwiazdkowa</span>
+                <span className="summary-metric__val summary-metric__val--brass">
+                  {completion.stars} / 3
+                </span>
+              </div>
+            </div>
+
+            <hr className="hrule" />
+
+            <div className="summary-insights">
+              <div className="summary-insight">
+                <span className="summary-insight__title summary-insight__title--vermilion">
+                  {completion.weakSpot ? 'Wykryty trudny fragment' : 'Równomierne wykonanie'}
+                </span>
+                <p className="summary-insight__body">
+                  {completion.weakSpot
+                    ? `W taktach ${completion.weakSpot.barFrom}–${completion.weakSpot.barTo} pojawiły się ${completion.weakSpot.count || 3} potknięcia. Jedno kliknięcie zapętli ten fragment w tempie 70% z automatycznym przyspieszaniem.`
+                    : 'Bez wyraźnych skupisk błędów w całym utworze. Możesz zwiększyć tempo w Narzędziach lub przejść do kolejnego utworu.'}
+                </p>
+              </div>
+
+              <div className="summary-insight">
+                <span className="summary-insight__title summary-insight__title--brass">
+                  {completion.droppedItem ? 'Nowe brzmienie z puli nagród' : 'Postęp w puli nagród i misjach'}
+                </span>
+                <p className="summary-insight__body">
+                  {completion.droppedItem
+                    ? `Odblokowano ${completion.droppedItem.name}. Ukończ jeszcze ${Math.max(0, 3 - questsDoneCount)} utwór, aby zamknąć dzisiejsze misje (${questsDoneCount} z 3).`
+                    : `Szansa na kolejną nagrodę PRD wynosi teraz ${completion.nextDropPct}%. Ukończone dzisiejsze misje: ${questsDoneCount} z 3.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="summary-actions">
+              <div className="summary-actions__left">
+                {completion.weakSpot ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      style={{ padding: '11px 22px' }}
+                      onClick={() => handlePracticeWeakSpot(completion.weakSpot)}
+                    >
+                      Ćwicz takty {completion.weakSpot.barFrom}–{completion.weakSpot.barTo} w 70%
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: '11px 18px', fontSize: 14 }}
+                      onClick={handleRestart}
+                    >
+                      Zagraj ponownie
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    style={{ padding: '11px 22px' }}
+                    onClick={handleRestart}
+                  >
+                    Zagraj ponownie
+                  </button>
+                )}
+              </div>
+
+              {nextLesson ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  style={{ fontSize: 14 }}
+                  onClick={() => {
+                    setCompletion(null);
+                    onSelectLesson(nextLesson);
+                  }}
+                >
+                  Przejdź do: {nextLesson.title}
+                </button>
+              ) : nextRecommendedSong && onSelectSong ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  style={{ fontSize: 14 }}
+                  onClick={() => {
+                    setCompletion(null);
+                    onSelectSong(nextRecommendedSong.song);
+                  }}
+                >
+                  Przejdź do: {nextRecommendedSong.song.title}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  style={{ fontSize: 14 }}
+                  onClick={() => {
+                    setCompletion(null);
+                    onOpenLibrary();
+                  }}
+                >
+                  Wróć do repertuaru
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-
-        <div className="transport-group">
-          <label className="visually-hidden" htmlFor="label-mode-sel">
-            Etykiety klawiszy
-          </label>
-          <select
-            id="label-mode-sel"
-            className="inline-select"
-            value={prefs.keyLabelMode}
-            onChange={(e) => onUpdatePrefs({ keyLabelMode: e.target.value })}
-          >
-            <option value="c_only">Etykiety: tylko klawisze C</option>
-            <option value="all">Etykiety: wszystkie klawisze</option>
-            <option value="active">Etykiety: tylko aktywne</option>
-            <option value="qwerty">Etykiety: skróty PC (Z-M, Q-P)</option>
-          </select>
-
-          <label className="visually-hidden" htmlFor="notation-sel">
-            System nazw nut
-          </label>
-          <select
-            id="notation-sel"
-            className="inline-select"
-            value={prefs.notation}
-            onChange={(e) => onUpdatePrefs({ notation: e.target.value })}
-          >
-            <option value="pl">Polskie (C, D, E… H)</option>
-            <option value="intl">Międzynarodowe (C, D, E… B)</option>
-            <option value="solfege">Solmizacja (Do, Re, Mi…)</option>
-          </select>
-
-          <label className="visually-hidden" htmlFor="voice-sel">
-            Brzmienie syntezatora
-          </label>
-          <select
-            id="voice-sel"
-            className="inline-select"
-            value={prefs.synthVoice || 'acoustic'}
-            onChange={(e) => onUpdatePrefs({ synthVoice: e.target.value })}
-            title="Brzmienie syntezatora (odblokuj kolejne w dropach PRD)"
-          >
-            {SYNTH_VOICES.map((v) => {
-              const owned = (rewards?.unlockedVoices || ['acoustic']).includes(v.id);
-              return (
-                <option key={v.id} value={v.id} disabled={!owned}>
-                  {owned ? `♪ ${v.name}` : `🔒 ${v.name}`}
-                </option>
-              );
-            })}
-          </select>
-
-          <label className="visually-hidden" htmlFor="theme-sel">
-            Motyw sceny Canvas
-          </label>
-          <select
-            id="theme-sel"
-            className="inline-select"
-            value={prefs.stageTheme || 'ribbon'}
-            onChange={(e) => onUpdatePrefs({ stageTheme: e.target.value })}
-            title="Motyw wizualny sceny (odblokuj kolejne w dropach PRD)"
-          >
-            {STAGE_THEMES.map((t) => {
-              const owned = (rewards?.unlockedThemes || ['ribbon']).includes(t.id);
-              return (
-                <option key={t.id} value={t.id} disabled={!owned}>
-                  {owned ? `◆ ${t.name}` : `🔒 ${t.name}`}
-                </option>
-              );
-            })}
-          </select>
-
-          <button
-            type="button"
-            className="btn btn--sm btn--quiet btn--icon"
-            onClick={onOpenRewardsModal}
-            aria-label="Otwórz kolekcję brzmień i motywów"
-            title="Kolekcja brzmień, motywów i dropów PRD"
-          >
-            <Gift size={14} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
-          </button>
-
-          <label className="visually-hidden" htmlFor="range-sel">
-            Zakres klawiatury
-          </label>
-          <select
-            id="range-sel"
-            className="inline-select"
-            value={prefs.keyRange}
-            onChange={(e) => onUpdatePrefs({ keyRange: e.target.value })}
-          >
-            <option value="61">61 klawiszy (Casio LK-280)</option>
-            <option value="88">88 klawiszy (Fortepian)</option>
-          </select>
-
-          <button
-            type="button"
-            className="btn btn--sm btn--quiet btn--icon"
-            onClick={() => {
-              const nextMuted = !prefs.synthMuted;
-              pianoSynth.setMuted(nextMuted);
-              onUpdatePrefs({ synthMuted: nextMuted });
-            }}
-            aria-label={prefs.synthMuted ? 'Włącz dźwięk syntezatora' : 'Wycisz syntezator'}
-          >
-            {prefs.synthMuted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
-          </button>
-        </div>
-      </div>
+      )}
     </>
   );
 }

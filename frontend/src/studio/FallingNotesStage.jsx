@@ -34,26 +34,26 @@ function readStagePalette(themeId) {
   const s = getComputedStyle(document.documentElement);
   const v = (name, fallback) => (s.getPropertyValue(name) || '').trim() || fallback;
   return {
-    bgTop: v('--stage-bg-top', '#0d1320'),
-    bgBottom: v('--stage-bg-bottom', '#121928'),
-    gridOctave: v('--stage-grid-octave', 'rgba(210, 220, 240, 0.11)'),
-    gridBlackLane: v('--stage-grid-black', 'rgba(7, 10, 18, 0.34)'),
-    gridBeat: v('--stage-grid-beat', 'rgba(210, 220, 240, 0.06)'),
-    gridBar: v('--stage-grid-bar', 'rgba(210, 220, 240, 0.14)'),
-    strikeLine: v('--stage-strike-line', 'rgba(226, 180, 124, 0.65)'),
-    rhFill: v('--note-rh', '#e2b47c'),
-    rhBorder: v('--note-rh-edge', '#f5d8b2'),
-    rhInk: v('--note-rh-ink', '#1e160c'),
-    lhFill: v('--note-lh', '#72b5c4'),
-    lhBorder: v('--note-lh-edge', '#aad8e2'),
-    lhInk: v('--note-lh-ink', '#0d1e24'),
-    hitOk: v('--note-hit-ok', '#78c996'),
-    hitErr: v('--note-hit-err', '#df766c'),
-    ledGlow: v('--key-led', '#e86850'),
-    whiteKeyTop: v('--key-white-top', '#edeae2'),
-    whiteKeyBottom: v('--key-white-bottom', '#dcd7cc'),
-    blackKeyTop: v('--key-black-top', '#242936'),
-    blackKeyBottom: v('--key-black-bottom', '#141821'),
+    bgTop: v('--stage-bg-top', '#0d0c0a'),
+    bgBottom: v('--stage-bg-bottom', '#0d0c0a'),
+    gridOctave: v('--stage-grid-octave', '#1f1d19'),
+    gridBlackLane: v('--stage-grid-black', 'rgba(13, 12, 10, 0.25)'),
+    gridBeat: v('--stage-grid-beat', '#191714'),
+    gridBar: v('--stage-grid-bar', '#22201c'),
+    strikeLine: v('--stage-strike-line', '#d99b38'),
+    rhFill: v('--note-rh', '#d99b38'),
+    rhBorder: v('--note-rh-edge', '#e6ae50'),
+    rhInk: v('--note-rh-ink', '#171108'),
+    lhFill: v('--note-lh', '#5e97ab'),
+    lhBorder: v('--note-lh-edge', '#7cb3c7'),
+    lhInk: v('--note-lh-ink', '#0c171b'),
+    hitOk: v('--note-hit-ok', '#5ea67d'),
+    hitErr: v('--note-hit-err', '#cc5952'),
+    ledGlow: v('--key-led', '#cc5952'),
+    whiteKeyTop: v('--key-white-top', '#e8e4dc'),
+    whiteKeyBottom: v('--key-white-bottom', '#e8e4dc'),
+    blackKeyTop: v('--key-black-top', '#191714'),
+    blackKeyBottom: v('--key-black-bottom', '#191714'),
   };
 }
 
@@ -194,7 +194,7 @@ export default function FallingNotesStage({
     st.notes = notes;
     st.noteState = new Array(notes.length).fill(0);
     st.autoPlayed = new Set();
-    st.songTime = -1.2;
+    st.songTime = -0.35;
     st.duration = song?.duration || notes.reduce((mx, n) => Math.max(mx, n.end), 0) || 1;
     st.bpm = song?.bpm || 100;
     st.timeSigTop = song?.timeSignature?.[0] || 4;
@@ -758,7 +758,7 @@ export default function FallingNotesStage({
       const pal = readStagePalette(p.stageTheme);
       const layout = layoutRef.current;
       const whiteW = width / layout.whiteCount;
-      const keyH = Math.max(108, Math.min(156, Math.round(height * 0.27)));
+      const keyH = Math.max(92, Math.min(126, Math.round(height * 0.21)));
       const strikeY = height - keyH;
       const lookaheadVisibleSec = 3.2;
       const pxPerSec = strikeY / lookaheadVisibleSec;
@@ -886,16 +886,13 @@ export default function FallingNotesStage({
           ctx.fillStyle = textCol;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'bottom';
-          const noteLabel = midiToNoteName(n.pitch, p.notation, false);
-          if (p.showFingers && n.finger >= 1 && n.finger <= 5 && rawH >= 34) {
-            ctx.font = '500 11px "Figtree", sans-serif';
-            ctx.fillText(noteLabel, x + w * 0.5, yBottom - 4);
-            ctx.font = '500 10px "JetBrains Mono", monospace';
-            ctx.fillText(String(n.finger), x + w * 0.5, yBottom - 17);
+          if (p.showFingers && n.finger >= 1 && n.finger <= 5) {
+            ctx.font = '700 11px "Nunito Sans", sans-serif';
+            ctx.fillText(String(n.finger), x + w * 0.5, yBottom - 5);
           } else {
-            ctx.font = '500 10px "Figtree", sans-serif';
-            const txt = p.showFingers && n.finger >= 1 && n.finger <= 5 ? `${noteLabel} ${n.finger}` : noteLabel;
-            ctx.fillText(w < 22 ? noteLabel : txt, x + w * 0.5, yBottom - 4);
+            const noteLabel = midiToNoteName(n.pitch, p.notation, false);
+            ctx.font = '600 10px "Nunito Sans", sans-serif';
+            ctx.fillText(noteLabel, x + w * 0.5, yBottom - 5);
           }
         }
 
@@ -1022,14 +1019,14 @@ export default function FallingNotesStage({
         ctx.restore();
       }
 
-      // F. Machined strike bar
-      ctx.fillStyle = '#090d16';
-      ctx.fillRect(0, strikeY - 3, width, 6);
+      // F. Clean 2px Hammer Brass strike line
+      ctx.fillStyle = pal.bgTop;
+      ctx.fillRect(0, strikeY - 2, width, 4);
       ctx.fillStyle = pal.strikeLine;
-      ctx.fillRect(0, strikeY - 1, width, 2);
+      ctx.fillRect(0, strikeY - 2, width, 2);
 
       // G. 61-Key (or 88-Key) Piano Keyboard — White keys then Black keys
-      const blackH = Math.round(keyH * 0.62);
+      const blackH = Math.round(keyH * 0.60);
 
       const getActivePress = (midi) => st.pressedPitches.get(midi) || st.visualFlash.get(midi) || null;
 
@@ -1040,57 +1037,35 @@ export default function FallingNotesStage({
         const pressed = getActivePress(wk.midi);
         const guide = guideKeyMap.get(wk.midi);
 
-        const g = ctx.createLinearGradient(0, strikeY + 3, 0, height);
+        let keyFill = pal.whiteKeyTop;
         if (pressed) {
-          if (pressed.matchStatus === 'wrong') {
-            g.addColorStop(0, '#df766c');
-            g.addColorStop(1, '#a94b43');
-          } else if (pressed.matchStatus === 'ok') {
-            g.addColorStop(0, '#9be0b5');
-            g.addColorStop(1, '#5fb581');
-          } else {
-            g.addColorStop(0, '#f3d1a2');
-            g.addColorStop(1, '#d39c57');
-          }
+          keyFill =
+            pressed.matchStatus === 'wrong'
+              ? pal.hitErr
+              : pressed.matchStatus === 'ok'
+              ? pal.hitOk
+              : pal.rhFill;
         } else if (guide) {
-          const isR = guide.hand !== 'left';
-          g.addColorStop(0, isR ? '#f1cfa2' : '#9ed4e0');
-          g.addColorStop(1, isR ? '#d6a365' : '#65a6b5');
-        } else {
-          g.addColorStop(0, pal.whiteKeyTop);
-          g.addColorStop(1, pal.whiteKeyBottom);
+          keyFill = guide.hand !== 'left' ? pal.rhFill : pal.lhFill;
         }
 
-        ctx.fillStyle = g;
-        roundRect(ctx, x + 0.6, strikeY + 3, w - 1.2, keyH - 4, 4);
+        ctx.fillStyle = keyFill;
+        roundRect(ctx, x + 0.5, strikeY, w - 1, keyH - 1, 4);
         ctx.fill();
 
-        ctx.strokeStyle = '#0d121d';
+        ctx.strokeStyle = pal.bgTop;
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Bright Casio-style LED bar at top of key for BOTH clicked/pressed keys AND held/waiting guide keys!
+        // Crisp 8px physical Casio red LED dot at top of active/waiting keys
         if (pressed || guide) {
-          let ledCol = pal.ledGlow;
-          if (pressed) {
-            ledCol =
-              pressed.matchStatus === 'wrong'
-                ? '#ff5a4f'
-                : pressed.matchStatus === 'ok'
-                ? '#4ade80'
-                : '#ff7043';
-          } else if (guide) {
-            ledCol = guide.waiting || guide.holding ? pal.ledGlow : guide.hand !== 'left' ? '#e59f50' : '#4fa8bb';
-          }
+          const ledCol =
+            pressed && pressed.matchStatus === 'ok'
+              ? '#eeebe4'
+              : pal.ledGlow;
           ctx.fillStyle = ledCol;
-          roundRect(ctx, x + w * 0.18, strikeY + 8, w * 0.64, 7, 3);
-          ctx.fill();
-        }
-
-        if (wk.midi === 60 && !guide && !pressed) {
-          ctx.fillStyle = 'rgba(180, 128, 66, 0.72)';
           ctx.beginPath();
-          ctx.arc(x + w * 0.5, height - 28, 3, 0, Math.PI * 2);
+          ctx.arc(x + w * 0.5, strikeY + 14, 4, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -1102,20 +1077,16 @@ export default function FallingNotesStage({
           (p.keyLabelMode === 'qwerty' && (MIDI_TO_QWERTY_HINT[wk.midi] || semi === 0));
 
         if (showThisLabel && w >= 14) {
-          ctx.textAlign = 'center';
+          ctx.textAlign = semi === 0 && p.keyLabelMode === 'c_only' ? 'left' : 'center';
           ctx.textBaseline = 'bottom';
-          if (guide && p.showFingers && guide.finger >= 1 && guide.finger <= 5) {
-            ctx.fillStyle = '#1b140a';
-            ctx.font = '500 12px "JetBrains Mono", monospace';
-            ctx.fillText(String(guide.finger), x + w * 0.5, height - 24);
-          }
-          ctx.fillStyle = pressed || guide ? '#18140d' : semi === 0 ? '#1b202b' : '#5f6778';
-          ctx.font = semi === 0 ? '500 11px "Figtree", sans-serif' : '400 10px "Figtree", sans-serif';
+          ctx.fillStyle = pressed || guide ? '#171108' : '#6d665c';
+          ctx.font = '700 9px "JetBrains Mono", monospace';
           const lbl =
             p.keyLabelMode === 'qwerty' && MIDI_TO_QWERTY_HINT[wk.midi]
               ? MIDI_TO_QWERTY_HINT[wk.midi]
               : midiToNoteName(wk.midi, p.notation, semi === 0);
-          ctx.fillText(lbl, x + w * 0.5, height - 8);
+          const lx = semi === 0 && p.keyLabelMode === 'c_only' ? x + 5 : x + w * 0.5;
+          ctx.fillText(lbl, lx, height - 7);
         }
       }
 
@@ -1126,53 +1097,31 @@ export default function FallingNotesStage({
         const pressed = getActivePress(bk.midi);
         const guide = guideKeyMap.get(bk.midi);
 
-        const bg = ctx.createLinearGradient(0, strikeY + 3, 0, strikeY + 3 + blackH);
+        let bFill = pal.blackKeyTop;
         if (pressed) {
-          if (pressed.matchStatus === 'wrong') {
-            bg.addColorStop(0, '#d8665c');
-            bg.addColorStop(1, '#8c352d');
-          } else if (pressed.matchStatus === 'ok') {
-            bg.addColorStop(0, '#6ed095');
-            bg.addColorStop(1, '#3c8f5e');
-          } else {
-            bg.addColorStop(0, '#e3ae69');
-            bg.addColorStop(1, '#9e6c30');
-          }
+          bFill =
+            pressed.matchStatus === 'wrong'
+              ? pal.hitErr
+              : pressed.matchStatus === 'ok'
+              ? pal.hitOk
+              : pal.rhFill;
         } else if (guide) {
-          const isR = guide.hand !== 'left';
-          bg.addColorStop(0, isR ? '#d69f5c' : '#589fb0');
-          bg.addColorStop(1, isR ? '#996a31' : '#326c7a');
-        } else {
-          bg.addColorStop(0, pal.blackKeyTop);
-          bg.addColorStop(1, pal.blackKeyBottom);
+          bFill = guide.hand !== 'left' ? pal.rhFill : pal.lhFill;
         }
 
-        ctx.fillStyle = bg;
-        roundRect(ctx, x, strikeY + 3, w, blackH, 3);
+        ctx.fillStyle = bFill;
+        roundRect(ctx, x, strikeY, w, blackH, 3);
         ctx.fill();
 
-        ctx.strokeStyle = '#070a10';
+        ctx.strokeStyle = '#131210';
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        ctx.fillRect(x + 2, strikeY + 5, w - 4, 2);
-
-        // Bright LED bar on pressed OR held/waiting guide black keys
+        // Crisp Casio red LED dot on active black keys
         if (pressed || guide) {
-          let ledCol = pal.ledGlow;
-          if (pressed) {
-            ledCol =
-              pressed.matchStatus === 'wrong'
-                ? '#ff5a4f'
-                : pressed.matchStatus === 'ok'
-                ? '#4ade80'
-                : '#ff7043';
-          } else if (guide) {
-            ledCol = guide.waiting || guide.holding ? pal.ledGlow : '#f7d5a8';
-          }
-          ctx.fillStyle = ledCol;
-          roundRect(ctx, x + w * 0.16, strikeY + 8, w * 0.68, 6, 2);
+          ctx.fillStyle = pal.ledGlow;
+          ctx.beginPath();
+          ctx.arc(x + w * 0.5, strikeY + 12, 3.5, 0, Math.PI * 2);
           ctx.fill();
         }
 

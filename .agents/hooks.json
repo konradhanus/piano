@@ -1,0 +1,19 @@
+{
+  "graphify-memory": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python ./hooks/graphify_memory_hook.py SessionStart",
+        "timeout": 15
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python ./hooks/graphify_memory_hook.py Stop",
+        "timeout": 15
+      }
+    ]
+  }
+}

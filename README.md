@@ -1,4 +1,4 @@
-# Klawisz — Studio nauki gry na pianinie dla Casio LK-280
+# Piano Studio — Nauka gry na pianinie dla Casio LK-280
 
 Kompletna aplikacja webowa do nauki gry na pianinie od podstaw, stworzona pod klawiaturę **Casio LK-280** (z podświetlanymi klawiszami USB MIDI) oraz dowolny inny keyboard USB MIDI.
 
