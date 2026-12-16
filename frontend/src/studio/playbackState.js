@@ -138,6 +138,26 @@ export function resetEngineForRestart(st, totalTarget = 0) {
 }
 
 /**
+ * Determine whether pressing ANY piano key (Casio LK-280 MIDI, QWERTY, or on-screen key)
+ * should immediately start a paused lesson hands-free without requiring Spacebar.
+ */
+export function shouldAutoStartLessonOnKey({
+  hasActiveLesson = false,
+  isPlaying = false,
+  isCompletionOpen = false,
+  mode = 'wait',
+  currentTime = 0,
+  elapsedSinceLoadedMs = 1000,
+} = {}) {
+  if (!hasActiveLesson) return false;
+  if (isPlaying || isCompletionOpen) return false;
+  if (mode === 'demo') return false;
+  if (currentTime > 0.15) return false;
+  if (elapsedSinceLoadedMs < 220) return false;
+  return true;
+}
+
+/**
  * Count how many notes are currently visible in the falling-notes viewport above the keyboard.
  * Matches FallingNotesStage canvas culling bounds exactly.
  */

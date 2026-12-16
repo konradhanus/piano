@@ -3,8 +3,8 @@
  * and Full-Width Distraction-Free Piano Storm 2:00 / Glicko-2 Arena (1:1 Piano Studio Atelier v2).
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { COURSE_MODULES, ALL_LESSONS } from '../data/course.js';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { COURSE_STAGES, COURSE_MODULES, ALL_LESSONS } from '../data/course.js';
 import { TRAINER_CHORDS, midiToNoteName } from '../utils/musicTheory.js';
 import { casioMidi } from '../midi/casioMidi.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
@@ -67,6 +67,8 @@ export default function CourseView({
 }) {
   const gState = glicko || createDefaultGlickoState();
   const [trainerMode, setTrainerMode] = useState('chords'); // 'notes' | 'chords' | 'storm' | 'streak'
+  const [selectedStageId, setSelectedStageId] = useState('all'); // 'all' | 'stage-1' .. 'stage-6'
+  const [lessonSearch, setLessonSearch] = useState('');
   const [targetNote, setTargetNote] = useState(60);
   const [targetChord, setTargetChord] = useState(TRAINER_CHORDS[0]);
   const [feedback, setFeedback] = useState({
@@ -101,6 +103,27 @@ export default function CourseView({
   const totalStars = ALL_LESSONS.reduce((s, l) => s + (completedMap[l.id]?.stars || 0), 0);
   const nextRecommended = ALL_LESSONS.find((l) => !completedMap[l.id]) || ALL_LESSONS[0];
   const isArcadeMode = trainerMode === 'storm' || trainerMode === 'streak';
+
+  const filteredStages = useMemo(() => {
+    const q = lessonSearch.trim().toLowerCase();
+    return COURSE_STAGES.filter((st) => selectedStageId === 'all' || st.id === selectedStageId)
+      .map((stage) => {
+        const mods = COURSE_MODULES.filter((m) => m.stageId === stage.id)
+          .map((mod) => {
+            const lessons = q
+              ? mod.lessons.filter((l) =>
+                  `${l.title} ${l.bookRef || ''} ${l.techniqueFocus || ''} ${mod.title} ${mod.pedagogyRef || ''}`
+                    .toLowerCase()
+                    .includes(q)
+                )
+              : mod.lessons;
+            return { ...mod, lessons };
+          })
+          .filter((mod) => mod.lessons.length > 0);
+        return { ...stage, modules: mods };
+      })
+      .filter((st) => st.modules.length > 0);
+  }, [selectedStageId, lessonSearch]);
 
   const lightCurrentHint = useCallback(
     (forceShow) => {
@@ -635,9 +658,9 @@ export default function CourseView({
     <>
       <div className="page-head page-head--center">
         <div>
-          <h1 className="page-title">Kurs od podstaw</h1>
+          <h1 className="page-title">Akademia Pianistyczna</h1>
           <p className="page-sub">
-            Siedem uporządkowanych modułów od środkowego C po grę obiema rękami.
+            Kompletny 6-poziomowy program: {COURSE_MODULES.length} modułów i {ALL_LESSONS.length} lekcji — od zera po Bacha, Chopina, ABRSM i harmonię jazzową.
           </p>
         </div>
 
@@ -662,82 +685,168 @@ export default function CourseView({
               {gState.stormBest || 0}
             </span>
           </div>
+          {nextRecommended && (
+            <>
+              <span className="vrule" style={{ height: 28 }} aria-hidden="true" />
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() => onStartLesson(nextRecommended)}
+              >
+                Następna lekcja →
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="course-split">
-        {/* Left Syllabus Column (Hairline Rows, Zero Cards-in-Cards) */}
-        <div className="syllabus-col">
-          {COURSE_MODULES.map((mod) => {
-            const modDone = mod.lessons.filter((l) => Boolean(completedMap[l.id])).length;
+      {/* 6-Stage Level Filter Strip + Quick Search */}
+      <div className="course-filter-bar">
+        <div className="course-stage-tabs" role="tablist" aria-label="Poziom zaawansowania kursu">
+          <button
+            type="button"
+            role="tab"
+            className={`course-stage-tab ${selectedStageId === 'all' ? 'course-stage-tab--on' : ''}`}
+            aria-selected={selectedStageId === 'all'}
+            onClick={() => setSelectedStageId('all')}
+          >
+            Wszystkie ({ALL_LESSONS.length})
+          </button>
+          {COURSE_STAGES.map((st) => {
+            const stLessons = ALL_LESSONS.filter((l) => l.stageId === st.id);
+            const stDone = stLessons.filter((l) => Boolean(completedMap[l.id])).length;
             return (
-              <React.Fragment key={mod.id}>
-                <div className="mod-head">
-                  <h2 className="mod-head__title">
-                    Moduł {mod.number} — {mod.title}
-                  </h2>
-                  <span className="mod-head__count">
-                    {modDone}/{mod.lessons.length}
-                  </span>
-                </div>
-
-                {mod.lessons.map((lesson) => {
-                  const done = completedMap[lesson.id];
-                  const isNext = nextRecommended?.id === lesson.id;
-                  const lessonMem = getMemoryStatus(fsrsCards[`lesson:${lesson.id}`]);
-                  const handLabel =
-                    lesson.handMode === 'right'
-                      ? 'Prawa ręka'
-                      : lesson.handMode === 'left'
-                      ? 'Lewa ręka'
-                      : 'Obie ręce';
-                  const memNote =
-                    done && (lessonMem.status === 'rusting' || lessonMem.status === 'critical')
-                      ? ` — pamięć ${lessonMem.percent}%, warto odświeżyć`
-                      : '';
-                  const subText = isNext
-                    ? `${handLabel}, ${lesson.durationLabel} — następna zalecana lekcja`
-                    : done
-                    ? `${handLabel}, ${lesson.durationLabel}, wynik ${done.bestAccuracy}%${memNote}`
-                    : `${handLabel}, ${lesson.durationLabel}`;
-
-                  return (
-                    <div key={lesson.id} className="lesson-item">
-                      <div style={{ minWidth: 0 }}>
-                        <div className={`lesson-item__title ${done ? 'lesson-item__title--done' : ''}`}>
-                          {done ? `✓ ${lesson.title}` : lesson.title}
-                        </div>
-                        <div className={`lesson-item__sub ${isNext ? 'lesson-item__sub--next' : ''}`}>
-                          {subText}
-                        </div>
-                      </div>
-                      {isNext ? (
-                        <button
-                          type="button"
-                          className="btn btn--primary btn--sm"
-                          onClick={() => onStartLesson(lesson)}
-                        >
-                          Rozpocznij
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          onClick={() => onStartLesson(lesson)}
-                        >
-                          Ćwicz
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </React.Fragment>
+              <button
+                key={st.id}
+                type="button"
+                role="tab"
+                className={`course-stage-tab ${selectedStageId === st.id ? 'course-stage-tab--on' : ''}`}
+                aria-selected={selectedStageId === st.id}
+                onClick={() => setSelectedStageId(st.id)}
+              >
+                <span>{st.shortLabel}</span>
+                <span className="course-stage-tab__count">
+                  {stDone > 0 ? `${stDone}/${stLessons.length}` : stLessons.length}
+                </span>
+              </button>
             );
           })}
         </div>
 
-        {/* Right Quiet Recessed Walnut Trainer Well (1:1 Screen 05) */}
-        <aside className="trainer-well" aria-label="Trener FSRS i klawiatury">
+        <input
+          type="search"
+          className="input course-search-input"
+          placeholder="Szukaj lekcji (np. Bach, Chopin, Hanon, jazz, gama)..."
+          aria-label="Szukaj lekcji w akademii"
+          value={lessonSearch}
+          onChange={(e) => setLessonSearch(e.target.value)}
+        />
+      </div>
+
+      <div className="course-split">
+        {/* Left Syllabus Column (6 Stages · 20 Modules · 80 Lessons) */}
+        <div className="syllabus-col">
+          {filteredStages.length === 0 && (
+            <div className="course-empty-note">
+              Brak lekcji pasujących do hasła „{lessonSearch}”. Wyczyść filtr, aby zobaczyć wszystkie 80 lekcji.
+            </div>
+          )}
+
+          {filteredStages.map((stage) => {
+            const stageLessons = ALL_LESSONS.filter((l) => l.stageId === stage.id);
+            const stageDone = stageLessons.filter((l) => Boolean(completedMap[l.id])).length;
+            return (
+              <section key={stage.id} className="stage-section" aria-label={stage.title}>
+                <div className="stage-banner">
+                  <div>
+                    <div className="stage-banner__ref">{stage.pedagogyRef}</div>
+                    <h2 className="stage-banner__title">{stage.title}</h2>
+                    <p className="stage-banner__sub">{stage.subtitle}</p>
+                  </div>
+                  <div className="stage-banner__progress">
+                    {stageDone} / {stageLessons.length}
+                  </div>
+                </div>
+
+                {stage.modules.map((mod) => {
+                  const modDone = mod.lessons.filter((l) => Boolean(completedMap[l.id])).length;
+                  return (
+                    <React.Fragment key={mod.id}>
+                      <div className="mod-head">
+                        <div>
+                          <h3 className="mod-head__title">
+                            Moduł {mod.number} — {mod.title}
+                          </h3>
+                          {mod.goal && <div className="mod-head__goal">{mod.goal}</div>}
+                        </div>
+                        <span className="mod-head__count">
+                          {modDone}/{mod.lessons.length}
+                        </span>
+                      </div>
+
+                      {mod.lessons.map((lesson) => {
+                        const done = completedMap[lesson.id];
+                        const isNext = nextRecommended?.id === lesson.id;
+                        const lessonMem = getMemoryStatus(fsrsCards[`lesson:${lesson.id}`]);
+                        const handLabel =
+                          lesson.handMode === 'right'
+                            ? 'Prawa ręka'
+                            : lesson.handMode === 'left'
+                            ? 'Lewa ręka'
+                            : 'Obie ręce';
+                        const memNote =
+                          done && (lessonMem.status === 'rusting' || lessonMem.status === 'critical')
+                            ? ` · pamięć ${lessonMem.percent}%`
+                            : '';
+                        const subText = isNext
+                          ? `${handLabel} · ${lesson.durationLabel} · następna zalecana lekcja`
+                          : done
+                          ? `${handLabel} · ${lesson.durationLabel} · wynik ${done.bestAccuracy}%${memNote}`
+                          : `${handLabel} · ${lesson.durationLabel} · ${lesson.techniqueFocus || ''}`;
+
+                        return (
+                          <div key={lesson.id} className="lesson-item">
+                            <div style={{ minWidth: 0 }}>
+                              <div className={`lesson-item__title ${done ? 'lesson-item__title--done' : ''}`}>
+                                {done ? `✓ ${lesson.title}` : lesson.title}
+                              </div>
+                              <div className={`lesson-item__sub ${isNext ? 'lesson-item__sub--next' : ''}`}>
+                                {subText}
+                              </div>
+                              {lesson.bookRef && (
+                                <div className="lesson-item__ref">{lesson.bookRef}</div>
+                              )}
+                            </div>
+                            {isNext ? (
+                              <button
+                                type="button"
+                                className="btn btn--primary btn--sm"
+                                onClick={() => onStartLesson(lesson)}
+                              >
+                                Rozpocznij
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn--ghost btn--sm"
+                                onClick={() => onStartLesson(lesson)}
+                              >
+                                Ćwicz
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </React.Fragment>
+                  );
+                })}
+              </section>
+            );
+          })}
+        </div>
+
+        {/* Right Quiet Recessed Walnut Trainer Well (Sticky alongside 6-stage syllabus) */}
+        <aside className="trainer-well trainer-well--sticky" aria-label="Trener FSRS i klawiatury">
           <div className="trainer-well__head">
             <h2 className="trainer-well__title">Trener FSRS i klawiatury</h2>
             <div className="trainer-elo">

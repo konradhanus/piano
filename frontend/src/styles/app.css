@@ -816,6 +816,159 @@
   color: var(--at-steel);
 }
 
+/* BIG Centered Pre-Start Lesson Briefing Overlay (Hands-Free Any-Key Start) */
+.lesson-start-card {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  width: min(760px, calc(100% - 48px));
+  padding: 26px 32px 22px;
+  border-radius: var(--radius-5);
+  background: rgba(20, 18, 15, 0.93);
+  border: 1px solid rgba(217, 155, 56, 0.48);
+  box-shadow: 0 24px 60px rgba(8, 7, 6, 0.78);
+  backdrop-filter: blur(8px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.lesson-start-card__eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--at-brass);
+}
+
+.lesson-start-card__headline {
+  font-family: var(--font-serif);
+  font-size: clamp(22px, 2.3vw, 31px);
+  font-weight: 600;
+  color: var(--at-ivory);
+  line-height: 1.2;
+}
+
+.lesson-start-card__setup {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--at-brass-hi);
+  line-height: 1.35;
+}
+
+.lesson-start-card__tip {
+  font-size: 14px;
+  color: var(--at-felt);
+  line-height: 1.45;
+  max-width: 640px;
+}
+
+.lesson-start-card__cta {
+  margin-top: 8px;
+  padding: 11px 24px;
+  border-radius: var(--radius-3);
+  background: rgba(217, 155, 56, 0.16);
+  border: 1px solid var(--at-brass);
+  font-family: var(--font-sans);
+  font-size: clamp(14px, 1.35vw, 18px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--at-ivory);
+  animation: lessonCtaPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes lessonCtaPulse {
+  0%, 100% {
+    border-color: var(--at-brass);
+    box-shadow: 0 0 0 0 rgba(217, 155, 56, 0.25);
+  }
+  50% {
+    border-color: var(--at-brass-hi);
+    box-shadow: 0 0 0 6px rgba(217, 155, 56, 0);
+  }
+}
+
+.lesson-start-card__subcta {
+  font-size: 12px;
+  color: var(--at-muted);
+}
+
+/* BIG Centered Live Pedagogical Coaching Banner during Lesson Playback */
+.lesson-live-cue {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  width: min(860px, calc(100% - 48px));
+  padding: 14px 26px;
+  border-radius: var(--radius-4);
+  background: rgba(13, 12, 10, 0.8);
+  border: 1px solid rgba(217, 155, 56, 0.34);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 14px 36px rgba(8, 7, 6, 0.6);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.lesson-live-cue__headline {
+  font-family: var(--font-sans);
+  font-size: clamp(20px, 2.1vw, 28px);
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  color: var(--at-ivory);
+  line-height: 1.2;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+.lesson-live-cue__detail {
+  font-size: clamp(14px, 1.25vw, 16px);
+  font-weight: 500;
+  color: var(--at-felt);
+  line-height: 1.35;
+}
+
+.lesson-live-cue__target {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(238, 235, 228, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: clamp(15px, 1.35vw, 18px);
+  font-weight: 700;
+}
+
+.lesson-live-cue__target-lbl {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--at-muted);
+}
+
+.lesson-live-cue__rh {
+  color: var(--at-brass-hi);
+}
+
+.lesson-live-cue__lh {
+  color: var(--at-steel);
+}
+
+.lesson-live-cue__sep {
+  color: var(--at-muted);
+}
+
 /* Live Bar-Drill Repetition Countdown HUD (top-right inside stage when training bars) */
 .drill-hud {
   position: absolute;
@@ -2399,14 +2552,139 @@
 .course-kpis {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.course-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--at-rule);
+}
+
+.course-stage-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.course-stage-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: var(--radius-2);
+  border: 1px solid var(--at-rule);
+  background: var(--at-walnut);
+  color: var(--at-felt);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.course-stage-tab:hover {
+  color: var(--at-ivory);
+  border-color: var(--at-edge-hi);
+}
+
+.course-stage-tab--on {
+  background: var(--at-active);
+  border-color: var(--at-brass);
+  color: var(--at-ivory);
+  font-weight: 600;
+}
+
+.course-stage-tab__count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--at-muted);
+}
+
+.course-stage-tab--on .course-stage-tab__count {
+  color: var(--at-brass);
+}
+
+.course-search-input {
+  width: 280px;
+  max-width: 100%;
+  height: 34px;
+  font-size: 12.5px;
+}
+
+.course-empty-note {
+  padding: 24px;
+  background: var(--at-walnut);
+  border: 1px solid var(--at-rule);
+  border-radius: var(--radius-3);
+  color: var(--at-felt);
+  font-size: 14px;
+}
+
+.stage-section {
+  margin-bottom: 24px;
+}
+
+.stage-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  margin-bottom: 8px;
+  background: var(--at-walnut);
+  border: 1px solid var(--at-rule);
+  border-left: 3px solid var(--at-brass);
+  border-radius: var(--radius-3);
+}
+
+.stage-banner__ref {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--at-brass);
+  margin-bottom: 3px;
+}
+
+.stage-banner__title {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--at-ivory);
+  line-height: 1.2;
+}
+
+.stage-banner__sub {
+  font-size: 13px;
+  color: var(--at-felt);
+  margin-top: 4px;
+}
+
+.stage-banner__progress {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--at-brass);
+  white-space: nowrap;
 }
 
 .course-split {
   display: grid;
-  grid-template-columns: minmax(0, 680fr) minmax(420px, 636fr);
-  gap: 60px;
+  grid-template-columns: minmax(0, 720fr) minmax(400px, 560fr);
+  gap: 48px;
   align-items: start;
+}
+
+.trainer-well--sticky {
+  position: sticky;
+  top: calc(var(--topbar-h) + 18px);
 }
 
 .syllabus-col {
@@ -2424,20 +2702,33 @@
 }
 
 .mod-head:first-child {
-  padding-top: 0;
+  padding-top: 4px;
 }
 
 .mod-head__title {
   font-family: var(--font-serif);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--at-ivory);
+}
+
+.mod-head__goal {
+  font-size: 12.5px;
+  color: var(--at-felt);
+  margin-top: 2px;
 }
 
 .mod-head__count {
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--at-muted);
+  white-space: nowrap;
+}
+
+.lesson-item__ref {
+  font-size: 11.5px;
+  color: var(--at-muted);
+  margin-top: 2px;
 }
 
 .lesson-item {

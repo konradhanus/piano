@@ -5,7 +5,11 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import FallingNotesStage from '../studio/FallingNotesStage.jsx';
-import { resolveSpaceKeyAction } from '../studio/playbackState.js';
+import {
+  resolveSpaceKeyAction,
+  shouldAutoStartLessonOnKey,
+} from '../studio/playbackState.js';
+import { getActiveLessonCue } from '../data/course.js';
 import { QWERTY_TO_MIDI, formatTime, midiToNoteName } from '../utils/musicTheory.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { casioMidi } from '../midi/casioMidi.js';
@@ -111,8 +115,10 @@ export default function StudioView({
   const [loopPassesDone, setLoopPassesDone] = useState(0);
   const [autoAdvanceDrill, setAutoAdvanceDrill] = useState(true);
   const [drillBanner, setDrillBanner] = useState('');
+  const [showBigLessonCues, setShowBigLessonCues] = useState(true);
   const loopPassesRef = useRef(0);
   const drillBannerTimerRef = useRef(null);
+  const lessonLoadedAtRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
   const toolsRef = useRef(null);
 
   const showDrillBanner = useCallback((msg) => {
@@ -147,6 +153,7 @@ export default function StudioView({
     setWaitNotes(null);
     setMistakeEvents([]);
     setAutoTempoFlow(false);
+    lessonLoadedAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (activeLesson?.handMode) {
       setHandMode(activeLesson.handMode);
       setMode('wait');
@@ -199,20 +206,44 @@ export default function StudioView({
   );
 
   const playbackSnapshotRef = useRef({
+    hasActiveLesson: false,
     isCompletionOpen: false,
     isPlaying: false,
+    mode: 'wait',
     currentTime: 0,
     duration: 1,
     hasActiveLoop: false,
   });
   playbackSnapshotRef.current = {
+    hasActiveLesson: Boolean(activeLesson),
     isCompletionOpen: Boolean(completion),
     isPlaying,
+    mode,
     currentTime,
     duration,
     hasActiveLoop:
       loopRange.a !== null && loopRange.b !== null && loopRange.b > loopRange.a + 0.5,
   };
+
+  // Hands-free lesson start: pressing ANY piano key (Casio LK-280, QWERTY, or on-screen key)
+  // immediately starts the lesson without needing Spacebar!
+  const handlePausedKeyPress = useCallback(() => {
+    const snap = playbackSnapshotRef.current;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (
+      shouldAutoStartLessonOnKey({
+        hasActiveLesson: snap.hasActiveLesson,
+        isPlaying: snap.isPlaying,
+        isCompletionOpen: snap.isCompletionOpen,
+        mode: snap.mode,
+        currentTime: snap.currentTime,
+        elapsedSinceLoadedMs: now - lessonLoadedAtRef.current,
+      })
+    ) {
+      pianoSynth.unlock();
+      setIsPlaying(true);
+    }
+  }, []);
 
   const handleRestart = useCallback(() => {
     pianoSynth.unlock();
@@ -717,6 +748,20 @@ export default function StudioView({
   const rhHintStr = formatHandHint(rhWait, 'Prawa');
   const lhHintStr = formatHandHint(lhWait, 'Lewa');
   const questsDoneCount = (questsState?.quests || []).filter((q) => q.completed).length;
+  const activeLessonCue = useMemo(
+    () => getActiveLessonCue(activeLesson, currentTime),
+    [activeLesson, currentTime]
+  );
+  const showPreStartLessonBrief = Boolean(
+    activeLesson && !isPlaying && !completion && mode !== 'demo' && currentTime <= 0.15
+  );
+  const showLiveBigLessonBanner = Boolean(
+    activeLesson &&
+      isPlaying &&
+      !completion &&
+      showBigLessonCues &&
+      (activeLessonCue || (waitNotes && waitNotes.length > 0))
+  );
 
   return (
     <>
@@ -787,48 +832,108 @@ export default function StudioView({
 
       {/* Full-Bleed 61-Key Synthesia Stage (~642px at 1440×900) */}
       <div className="studio-stage-shell">
-        <div className="wait-prompt-strip" role="status" aria-live="polite">
-          {waitNotes && waitNotes.length > 0 ? (
-            <>
-              <span>Zagraj podświetlone klawisze</span>
-              <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
-              {rhHintStr && <span className="wait-prompt-strip__rh">{rhHintStr}</span>}
-              {lhHintStr && <span className="wait-prompt-strip__lh">{lhHintStr}</span>}
-            </>
-          ) : activeLesson?.tip ? (
-            <>
-              <span>Wskazówka lekcji</span>
-              <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
-              <span style={{ color: 'var(--at-ivory)' }}>{activeLesson.tip}</span>
-            </>
-          ) : isPlaying ? (
-            <span>
-              {mode === 'wait'
-                ? activeHandPreset === 'right_auto'
-                  ? 'Tryb czekania — grasz prawą ręką, lewa gra automatycznie'
-                  : activeHandPreset === 'left_auto'
-                  ? 'Tryb czekania — grasz lewą ręką, prawa gra automatycznie'
-                  : 'Tryb czekania — nuty zatrzymają się na linii, aż zagrasz właściwy klawisz'
-                : mode === 'rhythm'
-                ? activeHandPreset === 'right_auto'
-                  ? 'Tryb w rytmie — grasz prawą ręką, lewa akompaniuje automatycznie'
-                  : activeHandPreset === 'left_auto'
-                  ? 'Tryb w rytmie — grasz lewą ręką, prawa gra automatycznie'
-                  : 'Tryb w rytmie — graj równo ze spadającymi nutami'
-                : midiState.activeOutputId && midiState.activeOutputId !== '__none__' && midiState.settings?.sendAudioToCasio
-                ? 'Odsłuch na keyboardzie — dźwięk gra bezpośrednio z klawiatury (MIDI Ch 1 + diody Ch 3 / 4)'
-                : 'Odsłuch demonstracyjny — podłącz keyboard przez USB MIDI, aby dźwięk grał prosto z klawiatury'}
-            </span>
-          ) : (
-            <>
-              <span>Zagraj podświetlone klawisze</span>
-              <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
-              <span className="wait-prompt-strip__rh">
-                {midiState.isConnected ? 'Casio LK-280 gotowe (Ch 3 / 4)' : 'Spacja — start gry (lub Z–M, Q–P)'}
+        {!showPreStartLessonBrief && !showLiveBigLessonBanner && (
+          <div className="wait-prompt-strip" role="status" aria-live="polite">
+            {waitNotes && waitNotes.length > 0 ? (
+              <>
+                <span>Zagraj podświetlone klawisze</span>
+                <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+                {rhHintStr && <span className="wait-prompt-strip__rh">{rhHintStr}</span>}
+                {lhHintStr && <span className="wait-prompt-strip__lh">{lhHintStr}</span>}
+              </>
+            ) : activeLesson?.tip ? (
+              <>
+                <span>Wskazówka lekcji</span>
+                <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+                <span style={{ color: 'var(--at-ivory)' }}>{activeLesson.tip}</span>
+              </>
+            ) : isPlaying ? (
+              <span>
+                {mode === 'wait'
+                  ? activeHandPreset === 'right_auto'
+                    ? 'Tryb czekania — grasz prawą ręką, lewa gra automatycznie'
+                    : activeHandPreset === 'left_auto'
+                    ? 'Tryb czekania — grasz lewą ręką, prawa gra automatycznie'
+                    : 'Tryb czekania — nuty zatrzymają się na linii, aż zagrasz właściwy klawisz'
+                  : mode === 'rhythm'
+                  ? activeHandPreset === 'right_auto'
+                    ? 'Tryb w rytmie — grasz prawą ręką, lewa akompaniuje automatycznie'
+                    : activeHandPreset === 'left_auto'
+                    ? 'Tryb w rytmie — grasz lewą ręką, prawa gra automatycznie'
+                    : 'Tryb w rytmie — graj równo ze spadającymi nutami'
+                  : midiState.activeOutputId && midiState.activeOutputId !== '__none__' && midiState.settings?.sendAudioToCasio
+                  ? 'Odsłuch na keyboardzie — dźwięk gra bezpośrednio z klawiatury (MIDI Ch 1 + diody Ch 3 / 4)'
+                  : 'Odsłuch demonstracyjny — podłącz keyboard przez USB MIDI, aby dźwięk grał prosto z klawiatury'}
               </span>
-            </>
-          )}
-        </div>
+            ) : (
+              <>
+                <span>Zagraj podświetlone klawisze</span>
+                <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+                <span className="wait-prompt-strip__rh">
+                  {midiState.isConnected ? 'Casio LK-280 gotowe (Ch 3 / 4)' : 'Spacja — start gry (lub Z–M, Q–P)'}
+                </span>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* BIG Centered Pre-Start Lesson Briefing: Press ANY piano key to begin hands-free */}
+        {showPreStartLessonBrief && (
+          <div
+            className="lesson-start-card"
+            data-testid="lesson-start-prompt"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="lesson-start-card__eyebrow">
+              {activeLesson.stageShortLabel || `Moduł ${activeLesson.moduleNumber}`}
+              {activeLesson.moduleNumber ? ` · Moduł ${activeLesson.moduleNumber}` : ''}
+              {activeLesson.bookRef ? ` · ${activeLesson.bookRef}` : ''}
+            </div>
+            <div className="lesson-start-card__headline">
+              {activeLesson.startPrompt || activeLesson.title}
+            </div>
+            {activeLesson.handSetup && (
+              <div className="lesson-start-card__setup">{activeLesson.handSetup}</div>
+            )}
+            {activeLesson.tip && (
+              <p className="lesson-start-card__tip">{activeLesson.tip}</p>
+            )}
+            <div className="lesson-start-card__cta">
+              NACIŚNIJ DOWOLNY KLAWISZ NA PIANINIE, ABY ROZPOCZĄĆ
+            </div>
+            <div className="lesson-start-card__subcta">
+              Casio LK-280 · klawiatura ekranowa · klawisze Z–M / Q–P (nie trzeba klikać Spacji)
+            </div>
+          </div>
+        )}
+
+        {/* BIG Centered Live Pedagogical Coaching Banner during active lesson playback */}
+        {showLiveBigLessonBanner && (
+          <div
+            className="lesson-live-cue"
+            data-testid="lesson-live-cue"
+            role="status"
+            aria-live="polite"
+          >
+            {activeLessonCue && (
+              <>
+                <div className="lesson-live-cue__headline">{activeLessonCue.headline}</div>
+                {activeLessonCue.detail && (
+                  <div className="lesson-live-cue__detail">{activeLessonCue.detail}</div>
+                )}
+              </>
+            )}
+            {waitNotes && waitNotes.length > 0 && (
+              <div className="lesson-live-cue__target">
+                <span className="lesson-live-cue__target-lbl">ZAGRAJ:</span>
+                {rhHintStr && <span className="lesson-live-cue__rh">{rhHintStr}</span>}
+                {rhHintStr && lhHintStr && <span className="lesson-live-cue__sep">·</span>}
+                {lhHintStr && <span className="lesson-live-cue__lh">{lhHintStr}</span>}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Live Bar-Drill Repetition Countdown HUD (top-right inside stage when training bars/loops) */}
         {hasActiveLoop && (
@@ -982,6 +1087,7 @@ export default function StudioView({
           onMistakesUpdate={setMistakeEvents}
           onWaitPromptChange={setWaitNotes}
           onStopRequest={() => setIsPlaying(false)}
+          onPausedKeyPress={handlePausedKeyPress}
         />
 
         {/* Progressive-Disclosure Studio Tools Popover (1:1 Screen 01) */}
@@ -1042,6 +1148,19 @@ export default function StudioView({
                   </>
                 )}
               </div>
+            </div>
+
+            <div className="tools-popover__row">
+              <span>Duże komunikaty na środku (lekcje)</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showBigLessonCues}
+                className="toggle-switch"
+                onClick={() => setShowBigLessonCues((v) => !v)}
+              >
+                <span className="toggle-switch__knob" aria-hidden="true" />
+              </button>
             </div>
 
             <div className="tools-popover__row">

@@ -107,6 +107,7 @@ export default function FallingNotesStage({
   onMistakesUpdate,
   onWaitPromptChange,
   onStopRequest,
+  onPausedKeyPress,
 }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -186,6 +187,7 @@ export default function FallingNotesStage({
     onMistakesUpdate,
     onWaitPromptChange,
     onStopRequest,
+    onPausedKeyPress,
   };
 
   const isTargetHand = useCallback((hand, currentHandMode) => {
@@ -322,8 +324,10 @@ export default function FallingNotesStage({
       pianoSynth.allNotesOff();
       setCountdown(0);
     }
-    return () => masteryTracker.setPlaybackState(false, 'wait');
   }, [isPlaying, mode, song?.id, isTargetHand]);
+
+  // Freeze active mastery clock immediately only when leaving/unmounting Studio stage
+  useEffect(() => () => masteryTracker.setPlaybackState(false, 'wait'), []);
 
   // Process a user key press (from Casio LK-280 USB MIDI, mouse/touch, or QWERTY)
   const handleUserNoteOn = useCallback(
@@ -495,6 +499,9 @@ export default function FallingNotesStage({
       } else {
         // Free play / paused / demo: always give immediate tactile ripple
         st.particles.push({ pitch, color: 'free', born: now });
+        if (!p.isPlaying) {
+          p.onPausedKeyPress?.(pitch, source);
+        }
       }
 
       st.pressedPitches.set(pitch, { source, ts: now, matchStatus });
