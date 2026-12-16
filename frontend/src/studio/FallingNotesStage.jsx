@@ -72,10 +72,9 @@ const MIN_VISUAL_FLASH_MS = 180;
 
 function computeKeyboardMetrics(width, height, whiteCount) {
   const whiteW = width / whiteCount;
-  const keyH = Math.max(
-    104,
-    Math.min(220, Math.round(Math.min(height * 0.24, Math.max(128, whiteW * 3.4))))
-  );
+  const maxAllowed = Math.max(76, Math.round(height * 0.28));
+  const preferred = Math.round(Math.max(116, whiteW * 3.2));
+  const keyH = Math.max(76, Math.min(200, Math.min(maxAllowed, preferred)));
   const strikeY = height - keyH;
   const blackH = Math.round(keyH * 0.61);
   return { whiteW, keyH, strikeY, blackH };
@@ -754,7 +753,7 @@ export default function FallingNotesStage({
       // 2. Render Falling Notes & 61-Key Piano Keyboard on High-DPI Canvas
       const rect = container.getBoundingClientRect();
       const width = Math.max(320, Math.floor(rect.width));
-      const height = Math.max(320, Math.floor(rect.height));
+      const height = Math.max(160, Math.floor(rect.height));
       const dpr = Math.min(2, window.devicePixelRatio || 1);
 
       if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {

@@ -162,15 +162,15 @@
     "semantic_hash": "ef00d7337c1e5aaec6248e2b09f563f1"
   },
   "frontend/src/studio/FallingNotesStage.jsx": {
-    "mtime": 1797421580.7247818,
-    "seen": 1797421623.9407175,
-    "ast_hash": "d2f58755b8239818970022f25f0f1aa6",
+    "mtime": 1797421907.5250466,
+    "seen": 1797422064.1224394,
+    "ast_hash": "9197ffed924307ad0657518e76635df1",
     "semantic_hash": ""
   },
   "frontend/src/styles/app.css": {
-    "mtime": 1797421566.3910341,
-    "seen": 1797421623.9407175,
-    "ast_hash": "4e580ed0cb37cf0fc817ec95f509a803",
+    "mtime": 1797421964.586137,
+    "seen": 1797422064.1224394,
+    "ast_hash": "9f9b29699b33f4f5dd32001d11af04ec",
     "semantic_hash": ""
   },
   "frontend/src/styles/base.css": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "graphify-out/memory/conv_20261216_9483b86c.md": {
-    "mtime": 1797421331.384907,
-    "seen": 1797421334.2561755,
-    "ast_hash": "67293cba259292f55774649a59d043bc",
+    "mtime": 1797421714.9837756,
+    "seen": 1797421718.0529003,
+    "ast_hash": "b305df76f83f3a4ea6543809dabeb282",
     "semantic_hash": ""
   },
   "graphify-out/memory/query_20261216_104711_9b8b323a_brand_rename__klawisz____piano_studio_across_entir.md": {
@@ -477,6 +477,12 @@
     "mtime": 1797421620.2646818,
     "seen": 1797421623.9407175,
     "ast_hash": "aafafab131724c6846f879b4dfce7bc4",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_115420_3309c818_fix_studio_piano_keys_clipped_on_hidpi_and_laptop.md": {
+    "mtime": 1797422060.5197556,
+    "seen": 1797422064.1224394,
+    "ast_hash": "09d8d6a5b3dd5acbd0667da5c12015e2",
     "semantic_hash": ""
   }
 }
