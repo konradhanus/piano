@@ -1,23 +1,78 @@
 /**
- * Curated Library of 26 Iconic Piano Songs arranged specifically for the 61-key Casio LK-280.
- * Every piece features rhythmically accurate melody (Right Hand, Ch 4) and accompaniment
- * (Left Hand, Ch 3), ergonomic fingerings (1-5), section markers, and difficulty grading (1-4).
+ * Curated Library of 172 Iconic Piano Songs arranged specifically for the 61-key Casio LK-280.
+ * Includes 135 beloved Polish songs across 1966–2026 (Marek Grechuta, Jeden Osiem L, Perfect,
+ * Lady Pank, Maanam, Kult, Dżem, sanah, Dawid Podsiadło, Kortez, Taco Hemingway, Kwiat Jabłoni,
+ * Sobel, Męskie Granie and more), 11 Polish carols, classical masterworks, film themes & folk pieces.
  */
 
-import { buildSong } from './songBuilder.js';
+import { buildSong, decadeFromYear } from './songBuilder.js';
 import { POLISH_CAROLS } from './polishCarols.js';
+import { POLISH_HITS_CLASSIC } from './polishHitsClassic.js';
+import { POLISH_HITS_MODERN } from './polishHitsModern.js';
 
-export const SONG_CATEGORIES = [
+export const SONG_GENRES = [
   'Wszystkie',
+  'Poezja śpiewana',
+  'Polski Rock',
+  'Polski Pop',
+  'Hip-Hop / Rap',
+  'Ballady',
+  'Alternatywa / Indie',
+  'Disco i biesiadne',
   'Kolędy polskie',
-  'Początkujący',
   'Klasyka',
-  'Polskie i Folk',
-  'Popularne i Filmowe',
-  'YouTube i własne',
+  'Filmowa',
+  'Tradycyjne',
 ];
 
-export const CURATED_SONGS = [
+export const SONG_DECADES = [
+  'Wszystkie lata',
+  '2020–2026',
+  '2010–2019',
+  '2000–2009',
+  'Lata 90.',
+  'Lata 80.',
+  'Lata 60.–70.',
+  'Klasyka i tradycja',
+];
+
+export const DECADE_HEADINGS = {
+  '2020–2026': 'Lata 2020–2026',
+  '2010–2019': 'Lata 2010–2019',
+  '2000–2009': 'Lata 2000–2009',
+  'Lata 90.': 'Lata 90. (1990–1999)',
+  'Lata 80.': 'Lata 80. (1980–1989)',
+  'Lata 60.–70.': 'Lata 60. i 70. (1966–1979)',
+  'Klasyka i tradycja': 'Klasyka, kolędy i tradycja',
+};
+
+export const SONG_CATEGORIES = [...SONG_GENRES, 'Własne'];
+
+const LEGACY_METADATA = {
+  'hes-a-pirate-easy': { genre: 'Filmowa', year: 2003 },
+  'korobeiniki-tetris': { genre: 'Filmowa', year: 1989 },
+  'the-entertainer': { genre: 'Klasyka', year: 1902 },
+  'twinkle-mozart': { genre: 'Klasyka', year: null },
+};
+
+function normalizeLegacySong(song) {
+  const override = LEGACY_METADATA[song.id];
+  let genre = override?.genre || song.genre || song.category;
+  if (genre === 'Polskie i Folk' || genre === 'Początkujący' || genre === 'Popularne i Filmowe') {
+    genre = 'Tradycyjne';
+  }
+  const year = override && 'year' in override ? override.year : song.year ?? null;
+  const decade = decadeFromYear(year, genre);
+  return {
+    ...song,
+    category: genre,
+    genre,
+    year,
+    decade,
+  };
+}
+
+const LEGACY_BASE_SONGS = [
   // 1. Wlazł kotek na płotek
   buildSong({
     id: 'wlazl-kotek',
@@ -1370,4 +1425,10 @@ export const CURATED_SONGS = [
 
   // 28–37. Najpopularniejsze polskie kolędy
   ...POLISH_CAROLS,
+];
+
+export const CURATED_SONGS = [
+  ...POLISH_HITS_CLASSIC,
+  ...POLISH_HITS_MODERN,
+  ...LEGACY_BASE_SONGS.map(normalizeLegacySong),
 ];

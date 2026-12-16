@@ -397,6 +397,7 @@ export default function StudioView({
           <h1 className="studio-song-title">{song?.title || 'Wybierz utwór'}</h1>
           <span className="studio-song-meta">
             {song?.artist}
+            {song?.year ? `, ${song.year}` : ''}
             {song?.keySignature ? `, ${song.keySignature}` : ''}
           </span>
           {song?.id && onToggleFavorite && (

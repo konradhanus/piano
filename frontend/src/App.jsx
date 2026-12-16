@@ -442,7 +442,7 @@ export default function App() {
       </a>
 
       {/* 56px Calm Atelier Topbar — 1:1 with All 10 Designs */}
-      <header className="topbar">
+      <header className={`topbar ${activeTab === 'studio' ? 'topbar--studio' : ''}`}>
         <div className="topbar__inner">
           <a
             href="#studio"

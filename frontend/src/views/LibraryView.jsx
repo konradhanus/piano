@@ -1,12 +1,14 @@
 /**
  * Screen 03: Unified Repertoire Catalog (1:1 Piano Studio Atelier v2).
- * Calm hairline-separated Today's 3 picks + full-width horizontal-rule Song Table immediately visible above the fold.
+ * Calm hairline-separated Today's 3 picks + editorial Genre & Decade/Year filters +
+ * clean grouped horizontal-rule Song Table (grouped by Years/Decades, Genres, or Flat List).
  */
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { formatTime } from '../utils/musicTheory.js';
 import { getMemoryStatus, getRustingSongs } from '../retention/fsrsEngine.js';
 import { rankRecommendedSongs } from '../retention/recommenderBandit.js';
+import { SONG_GENRES, SONG_DECADES, DECADE_HEADINGS } from '../data/songs.js';
 
 const DIFFICULTY_LABELS = {
   1: 'Początkujący',
@@ -17,6 +19,26 @@ const DIFFICULTY_LABELS = {
 
 const FAVORITES_FILTER_ID = '__favorites__';
 const OWN_FILTER_ID = '__own__';
+
+function formatSongCount(n) {
+  if (n === 1) return '1 utwór';
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} utwory`;
+  return `${n} utworów`;
+}
+
+function getSongGenre(song) {
+  const isCustomOrMidi = song.source === 'youtube' || song.source === 'upload' || song.source === 'midi';
+  if (isCustomOrMidi) return 'Własne';
+  return song.genre || song.category || 'Klasyka';
+}
+
+function getSongDecade(song) {
+  const isCustomOrMidi = song.source === 'youtube' || song.source === 'upload' || song.source === 'midi';
+  if (isCustomOrMidi) return 'Własne';
+  return song.decade || 'Klasyka i tradycja';
+}
 
 export default function LibraryView({
   curatedSongs,
@@ -38,7 +60,10 @@ export default function LibraryView({
   const [subTab, setSubTab] = useState('today'); // 'today' | 'refresh'
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Wszystkie');
+  const [decadeFilter, setDecadeFilter] = useState('Wszystkie lata');
   const [diffFilter, setDiffFilter] = useState(0);
+  const [groupBy, setGroupBy] = useState('decade'); // 'decade' | 'genre' | 'flat'
+  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
 
   const [creatingCat, setCreatingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
@@ -93,6 +118,13 @@ export default function LibraryView({
     }
   }, [category, customCategories]);
 
+  // Clear collapsed state when user actively isolates a single decade or genre
+  useEffect(() => {
+    if (decadeFilter !== 'Wszystkie lata' || category !== 'Wszystkie' || query.trim()) {
+      setCollapsedGroups(new Set());
+    }
+  }, [decadeFilter, category, query]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const activeCustomCat = category.startsWith('custom:')
@@ -101,22 +133,28 @@ export default function LibraryView({
     const activeCustomSet = activeCustomCat ? new Set(activeCustomCat.songIds) : null;
 
     const list = allSongs.filter((s) => {
+      const sGenre = getSongGenre(s);
+      const sDecade = getSongDecade(s);
+
       if (category === FAVORITES_FILTER_ID) {
         if (!favoriteSet.has(s.id)) return false;
       } else if (category === OWN_FILTER_ID) {
-        if (s.source !== 'youtube' && s.source !== 'upload' && s.source !== 'midi') return false;
+        if (sGenre !== 'Własne') return false;
       } else if (activeCustomSet) {
         if (!activeCustomSet.has(s.id)) return false;
-      } else if (category === 'Filmowa') {
-        if (s.category !== 'Popularne i Filmowe' && s.category !== 'Filmowa') return false;
-      } else if (category !== 'Wszystkie' && s.category !== category) {
+      } else if (category !== 'Wszystkie' && sGenre !== category) {
+        return false;
+      }
+
+      if (decadeFilter !== 'Wszystkie lata' && sDecade !== decadeFilter) {
         return false;
       }
 
       if (diffFilter > 0 && s.difficulty !== diffFilter) return false;
+
       if (q) {
         const customNames = (songCustomCatsMap.get(s.id) || []).map((c) => c.name).join(' ');
-        const hay = `${s.title} ${s.artist} ${s.category} ${customNames} ${s.description || ''}`.toLowerCase();
+        const hay = `${s.title} ${s.artist} ${s.year || ''} ${sGenre} ${sDecade} ${customNames} ${s.description || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -127,7 +165,44 @@ export default function LibraryView({
       const bFav = favoriteSet.has(b.id) ? 1 : 0;
       return bFav - aFav;
     });
-  }, [allSongs, category, customCategories, diffFilter, favoriteSet, query, songCustomCatsMap]);
+  }, [allSongs, category, decadeFilter, customCategories, diffFilter, favoriteSet, query, songCustomCatsMap]);
+
+  // Build ordered groups when groupBy is 'decade' or 'genre'
+  const groupedSections = useMemo(() => {
+    if (groupBy === 'flat') {
+      return [{ key: '__all__', heading: null, songs: filtered }];
+    }
+
+    const bucketMap = new Map();
+    for (const s of filtered) {
+      const key = groupBy === 'decade' ? getSongDecade(s) : getSongGenre(s);
+      if (!bucketMap.has(key)) bucketMap.set(key, []);
+      bucketMap.get(key).push(s);
+    }
+
+    const canonicalOrder =
+      groupBy === 'decade'
+        ? [...SONG_DECADES.filter((d) => d !== 'Wszystkie lata'), 'Własne']
+        : [...SONG_GENRES.filter((g) => g !== 'Wszystkie'), 'Własne'];
+
+    const ordered = [];
+    for (const key of canonicalOrder) {
+      const songs = bucketMap.get(key);
+      if (songs && songs.length > 0) {
+        ordered.push({
+          key,
+          heading: groupBy === 'decade' ? DECADE_HEADINGS[key] || key : key,
+          songs,
+        });
+        bucketMap.delete(key);
+      }
+    }
+    // Any remaining unexpected bucket
+    for (const [key, songs] of bucketMap.entries()) {
+      ordered.push({ key, heading: key, songs });
+    }
+    return ordered;
+  }, [filtered, groupBy]);
 
   const scores = progress?.songScores || {};
   const rustingSongs = useMemo(() => getRustingSongs(allSongs, fsrsCards, Date.now(), 6), [allSongs, fsrsCards]);
@@ -148,6 +223,31 @@ export default function LibraryView({
     [allSongs, favoriteSet]
   );
 
+  const ownCount = useMemo(
+    () => allSongs.filter((s) => getSongGenre(s) === 'Własne').length,
+    [allSongs]
+  );
+
+  const toggleGroupCollapsed = (key) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const allCollapsed =
+    groupedSections.length > 1 && groupedSections.every((g) => collapsedGroups.has(g.key));
+
+  const handleToggleAllGroups = () => {
+    if (allCollapsed) {
+      setCollapsedGroups(new Set());
+    } else {
+      setCollapsedGroups(new Set(groupedSections.map((g) => g.key)));
+    }
+  };
+
   const handleCreateCategorySubmit = (e) => {
     e.preventDefault();
     const trimmed = newCatName.trim();
@@ -166,6 +266,9 @@ export default function LibraryView({
     setQuickCatName('');
   };
 
+  const hasActiveFilters =
+    category !== 'Wszystkie' || decadeFilter !== 'Wszystkie lata' || diffFilter > 0 || query.trim() !== '';
+
   // Pick 3 calm items for the top recessed Walnut well (depending on subTab)
   const shelfItems = useMemo(() => {
     if (subTab === 'refresh') {
@@ -182,6 +285,180 @@ export default function LibraryView({
       tone: tones[idx % 3],
     }));
   }, [subTab, rustingSongs, recommendedSongs]);
+
+  const secondaryMetaHeader = groupBy === 'genre' ? 'Lata' : 'Gatunek';
+
+  const renderSongTable = (songsList) => (
+    <div className="song-table-wrap">
+      <table className="song-table">
+        <thead>
+          <tr>
+            <th style={{ width: 32 }} aria-label="Ulubione" />
+            <th>Utwór</th>
+            <th style={{ width: 64 }}>Rok</th>
+            <th style={{ width: 145 }}>{secondaryMetaHeader}</th>
+            <th style={{ width: 120 }}>Poziom</th>
+            <th style={{ width: 86 }}>Tempo</th>
+            <th style={{ width: 68 }}>Czas</th>
+            <th style={{ width: 122 }}>Pamięć FSRS</th>
+            <th style={{ width: 122 }}>Najlepszy wynik</th>
+            <th style={{ width: 100, textAlign: 'right' }} aria-label="Akcja" />
+          </tr>
+        </thead>
+        <tbody>
+          {songsList.map((s, rowIdx) => {
+            const sc = scores[s.id];
+            const fsrsCard = fsrsCards[`song:${s.id}`];
+            const mem = getMemoryStatus(fsrsCard);
+            const isFav = favoriteSet.has(s.id);
+            const isCustomOrMidi = s.source === 'youtube' || s.source === 'upload' || s.source === 'midi';
+            const isMenuOpen = catMenuSongId === s.id;
+            const openUpward = songsList.length > 4 && rowIdx >= songsList.length - 3;
+
+            const memTone =
+              mem.percent === null
+                ? 'muted'
+                : mem.percent >= 75
+                ? 'sage'
+                : mem.percent >= 60
+                ? 'brass'
+                : 'vermilion';
+
+            return (
+              <tr key={s.id}>
+                <td>
+                  <button
+                    type="button"
+                    className={`song-star ${isFav ? 'song-star--on' : ''}`}
+                    onClick={() => onToggleFavorite?.(s.id)}
+                    aria-pressed={isFav}
+                    aria-label={isFav ? `Usuń ${s.title} z ulubionych` : `Dodaj ${s.title} do ulubionych`}
+                  >
+                    {isFav ? '★' : '☆'}
+                  </button>
+                </td>
+                <td>
+                  <div className="song-title-cell">{s.title}</div>
+                  <div className="song-artist-cell">{s.artist}</div>
+                </td>
+                <td className="song-year-cell">{s.year || '—'}</td>
+                <td className="song-meta-cell">
+                  {groupBy === 'genre' ? getSongDecade(s) : getSongGenre(s)}
+                </td>
+                <td className="song-meta-cell">{DIFFICULTY_LABELS[s.difficulty] || 'Średni'}</td>
+                <td className="song-mono-cell">{s.bpm} BPM</td>
+                <td className="song-mono-cell">{formatTime(s.duration)}</td>
+                <td>
+                  <div className="fsrs-cell">
+                    <span className={`fsrs-cell__pct fsrs-cell__pct--${memTone}`}>
+                      {mem.percent !== null ? `${mem.percent}%` : 'Nowy'}
+                    </span>
+                    <div className="meter-track" style={{ height: 3 }}>
+                      <div
+                        className={`meter-fill ${
+                          memTone === 'sage'
+                            ? 'meter-fill--sage'
+                            : memTone === 'vermilion'
+                            ? 'meter-fill--vermilion'
+                            : ''
+                        }`}
+                        style={{ transform: `scaleX(${mem.retrievability || 0})` }}
+                      />
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  {sc ? (
+                    <span className="song-score-cell">
+                      {sc.bestGrade ? `${sc.bestGrade}  ` : ''}
+                      {sc.bestAccuracy}%
+                    </span>
+                  ) : (
+                    <span className="song-score-cell song-score-cell--empty">—</span>
+                  )}
+                </td>
+                <td className="song-actions-cell">
+                  <div className="song-actions-inner" style={{ position: 'relative' }}>
+                    {customCategories.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        style={{ padding: '4px 6px', fontSize: 12 }}
+                        onClick={() => {
+                          setCatMenuSongId(isMenuOpen ? null : s.id);
+                          setQuickCatName('');
+                        }}
+                        title="Przypisz do kategorii"
+                      >
+                        +Kat.
+                      </button>
+                    )}
+                    {isCustomOrMidi && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        style={{ padding: '4px 6px', fontSize: 12, color: 'var(--at-muted)' }}
+                        onClick={() => onDeleteCustomSong?.(s)}
+                        title="Usuń własny utwór"
+                      >
+                        Usuń
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn--brass-link"
+                      onClick={() => onSelectSong(s)}
+                    >
+                      Zagraj
+                    </button>
+
+                    {isMenuOpen && (
+                      <div
+                        ref={catMenuRef}
+                        className={`cat-popover ${openUpward ? 'cat-popover--up' : ''}`}
+                        role="dialog"
+                        aria-label={`Kategorie dla ${s.title}`}
+                      >
+                        <div className="cat-popover__title">Przypisz do kategorii</div>
+                        <div className="cat-popover__list">
+                          {customCategories.map((c) => {
+                            const checked = c.songIds.includes(s.id);
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                className={`cat-popover__item ${checked ? 'cat-popover__item--on' : ''}`}
+                                onClick={() => onToggleSongInCategory?.(c.id, s.id)}
+                              >
+                                <span>{checked ? '✓' : '○'}</span>
+                                <span>{c.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <form onSubmit={(e) => handleQuickCreateAndAssign(e, s.id)} className="cat-popover__form">
+                          <input
+                            type="text"
+                            className="input"
+                            placeholder="Nowa..."
+                            value={quickCatName}
+                            onChange={(e) => setQuickCatName(e.target.value)}
+                          />
+                          <button type="submit" className="btn btn--sm" disabled={!quickCatName.trim()}>
+                            +
+                          </button>
+                        </form>
+                      </div>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 
   return (
     <>
@@ -232,6 +509,7 @@ export default function LibraryView({
                     <div className="pick-col__title">{item.song.title}</div>
                     <div className="pick-col__sub">
                       {item.song.artist}
+                      {item.song.year ? `, ${item.song.year}` : ''}
                       {item.song.keySignature ? `, ${item.song.keySignature}` : ''}
                     </div>
                   </div>
@@ -255,126 +533,200 @@ export default function LibraryView({
         </section>
       )}
 
-      {/* Calm Text Filter Strip + Search + Difficulty Select */}
-      <div className="repertoire-filters">
-        <div className="cat-links" role="group" aria-label="Kategorie repertuaru">
-          <button
-            type="button"
-            className={`cat-link ${category === 'Wszystkie' ? 'cat-link--active' : ''}`}
-            onClick={() => setCategory('Wszystkie')}
-          >
-            Wszystkie ({allSongs.length})
-          </button>
-          <button
-            type="button"
-            className={`cat-link ${category === FAVORITES_FILTER_ID ? 'cat-link--active' : ''}`}
-            onClick={() => setCategory(FAVORITES_FILTER_ID)}
-          >
-            Ulubione ({favoritesCount})
-          </button>
-          {['Kolędy polskie', 'Klasyka', 'Filmowa'].map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              className={`cat-link ${category === cat ? 'cat-link--active' : ''}`}
-              onClick={() => setCategory(cat)}
-            >
-              {cat}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={`cat-link ${category === OWN_FILTER_ID ? 'cat-link--active' : ''}`}
-            onClick={() => setCategory(OWN_FILTER_ID)}
-          >
-            Własne
-          </button>
-
-          {customCategories.map((cat) => {
-            const key = `custom:${cat.id}`;
-            return (
-              <span key={cat.id} className="cat-custom-wrap">
-                <button
-                  type="button"
-                  className={`cat-link ${category === key ? 'cat-link--active' : ''}`}
-                  onClick={() => setCategory(key)}
-                >
-                  {cat.name}
-                </button>
-                <button
-                  type="button"
-                  className="cat-custom-del"
-                  onClick={() => onDeleteCategory?.(cat.id)}
-                  aria-label={`Usuń kategorię ${cat.name}`}
-                >
-                  ×
-                </button>
-              </span>
-            );
-          })}
-
-          {!creatingCat ? (
+      {/* Structured Two-Row Editorial Filter Bar (Gatunek + Lata + Grupuj + Szukaj) */}
+      <div className="repertoire-filters repertoire-filters--stacked">
+        {/* Row 1: Genres */}
+        <div className="repertoire-filter-row">
+          <span className="filter-axis-label">Gatunek</span>
+          <div className="cat-links" role="group" aria-label="Filtruj według gatunku">
             <button
               type="button"
-              className="cat-link cat-link--muted"
-              onClick={() => setCreatingCat(true)}
+              className={`cat-link ${category === 'Wszystkie' ? 'cat-link--active' : ''}`}
+              onClick={() => setCategory('Wszystkie')}
             >
-              + Nowa kategoria
+              Wszystkie ({allSongs.length})
             </button>
-          ) : (
-            <form onSubmit={handleCreateCategorySubmit} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-              <input
-                type="text"
-                className="input"
-                style={{ height: 30, width: 150 }}
-                placeholder="Nazwa kategorii..."
-                value={newCatName}
-                maxLength={36}
-                autoFocus
-                onChange={(e) => setNewCatName(e.target.value)}
-              />
-              <button type="submit" className="btn btn--sm" disabled={!newCatName.trim()}>
-                Dodaj
+            <button
+              type="button"
+              className={`cat-link ${category === FAVORITES_FILTER_ID ? 'cat-link--active' : ''}`}
+              onClick={() => setCategory(FAVORITES_FILTER_ID)}
+            >
+              Ulubione ({favoritesCount})
+            </button>
+            {SONG_GENRES.filter((g) => g !== 'Wszystkie').map((genre) => (
+              <button
+                key={genre}
+                type="button"
+                className={`cat-link ${category === genre ? 'cat-link--active' : ''}`}
+                onClick={() => setCategory(genre)}
+              >
+                {genre}
               </button>
+            ))}
+            <button
+              type="button"
+              className={`cat-link ${category === OWN_FILTER_ID ? 'cat-link--active' : ''}`}
+              onClick={() => setCategory(OWN_FILTER_ID)}
+            >
+              Własne{ownCount > 0 ? ` (${ownCount})` : ''}
+            </button>
+
+            {customCategories.map((cat) => {
+              const key = `custom:${cat.id}`;
+              return (
+                <span key={cat.id} className="cat-custom-wrap">
+                  <button
+                    type="button"
+                    className={`cat-link ${category === key ? 'cat-link--active' : ''}`}
+                    onClick={() => setCategory(key)}
+                  >
+                    {cat.name}
+                  </button>
+                  <button
+                    type="button"
+                    className="cat-custom-del"
+                    onClick={() => onDeleteCategory?.(cat.id)}
+                    aria-label={`Usuń kategorię ${cat.name}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+
+            {!creatingCat ? (
               <button
                 type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={() => {
-                  setCreatingCat(false);
-                  setNewCatName('');
-                }}
+                className="cat-link cat-link--muted"
+                onClick={() => setCreatingCat(true)}
               >
-                Anuluj
+                + Nowa kategoria
               </button>
-            </form>
-          )}
+            ) : (
+              <form onSubmit={handleCreateCategorySubmit} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                <input
+                  type="text"
+                  className="input"
+                  style={{ height: 30, width: 150 }}
+                  placeholder="Nazwa kategorii..."
+                  value={newCatName}
+                  maxLength={36}
+                  autoFocus
+                  onChange={(e) => setNewCatName(e.target.value)}
+                />
+                <button type="submit" className="btn btn--sm" disabled={!newCatName.trim()}>
+                  Dodaj
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => {
+                    setCreatingCat(false);
+                    setNewCatName('');
+                  }}
+                >
+                  Anuluj
+                </button>
+              </form>
+            )}
+          </div>
         </div>
 
-        <div className="repertoire-controls">
-          <input
-            type="search"
-            className="input repertoire-search"
-            aria-label="Szukaj tytułu lub kompozytora"
-            placeholder="Szukaj tytułu lub kompozytora…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <select
-            className="select repertoire-diff"
-            aria-label="Filtruj poziom trudności"
-            value={diffFilter}
-            onChange={(e) => setDiffFilter(Number(e.target.value))}
-          >
-            <option value={0}>Wszystkie poziomy</option>
-            <option value={1}>Początkujący</option>
-            <option value={2}>Podstawowy</option>
-            <option value={3}>Średni</option>
-            <option value={4}>Zaawansowany</option>
-          </select>
+        {/* Row 2: Years / Decades + Grouping + Search & Difficulty */}
+        <div className="repertoire-filter-row repertoire-filter-row--split">
+          <div className="repertoire-decade-wrap">
+            <span className="filter-axis-label">Lata</span>
+            <div className="cat-links cat-links--decades" role="group" aria-label="Filtruj według lat">
+              {SONG_DECADES.map((dec) => (
+                <button
+                  key={dec}
+                  type="button"
+                  className={`cat-link ${decadeFilter === dec ? 'cat-link--active' : ''}`}
+                  onClick={() => setDecadeFilter(dec)}
+                >
+                  {dec === 'Wszystkie lata' ? 'Wszystkie' : dec}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="repertoire-controls">
+            <div className="seg-group" role="group" aria-label="Sposób grupowania listy">
+              {[
+                ['decade', 'Wg lat'],
+                ['genre', 'Wg gatunku'],
+                ['flat', 'Lista'],
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="seg-btn"
+                  aria-pressed={groupBy === key}
+                  onClick={() => setGroupBy(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="search"
+              className="input repertoire-search"
+              aria-label="Szukaj tytułu, artysty lub roku"
+              placeholder="Szukaj tytułu, artysty lub roku…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select
+              className="select repertoire-diff"
+              aria-label="Filtruj poziom trudności"
+              value={diffFilter}
+              onChange={(e) => setDiffFilter(Number(e.target.value))}
+            >
+              <option value={0}>Wszystkie poziomy</option>
+              <option value={1}>Początkujący</option>
+              <option value={2}>Podstawowy</option>
+              <option value={3}>Średni</option>
+              <option value={4}>Zaawansowany</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Subtle Result Count & Expand/Collapse Bar */}
+        <div className="repertoire-summary-bar">
+          <span className="repertoire-summary-text">
+            Wyświetlono <strong className="repertoire-summary-num">{formatSongCount(filtered.length)}</strong>
+            {groupBy !== 'flat' && groupedSections.length > 1
+              ? ` w ${groupedSections.length} grupach`
+              : ''}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="repertoire-reset-link"
+                onClick={() => {
+                  setQuery('');
+                  setCategory('Wszystkie');
+                  setDecadeFilter('Wszystkie lata');
+                  setDiffFilter(0);
+                }}
+              >
+                Wyczyść filtry
+              </button>
+            )}
+          </span>
+          {groupBy !== 'flat' && groupedSections.length > 1 && (
+            <button
+              type="button"
+              className="repertoire-collapse-all"
+              onClick={handleToggleAllGroups}
+            >
+              {allCollapsed ? 'Rozwiń wszystkie grupy' : 'Zwiń wszystkie grupy'}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Full-Width Clean Horizontal-Rule Song Table (1:1 Screen 03) */}
+      {/* Grouped or Flat Horizontal-Rule Song Tables */}
       {filtered.length === 0 ? (
         <div className="empty-atelier">
           <p>Brak utworów spełniających wybrane kryteria.</p>
@@ -384,177 +736,39 @@ export default function LibraryView({
             onClick={() => {
               setQuery('');
               setCategory('Wszystkie');
+              setDecadeFilter('Wszystkie lata');
               setDiffFilter(0);
             }}
           >
             Pokaż wszystkie utwory
           </button>
         </div>
+      ) : groupBy === 'flat' ? (
+        renderSongTable(filtered)
       ) : (
-        <div className="song-table-wrap">
-          <table className="song-table">
-            <thead>
-              <tr>
-                <th style={{ width: 32 }} aria-label="Ulubione" />
-                <th>Utwór</th>
-                <th style={{ width: 155 }}>Kategoria</th>
-                <th style={{ width: 135 }}>Poziom</th>
-                <th style={{ width: 95 }}>Tempo</th>
-                <th style={{ width: 75 }}>Czas</th>
-                <th style={{ width: 130 }}>Pamięć FSRS</th>
-                <th style={{ width: 130 }}>Najlepszy wynik</th>
-                <th style={{ width: 110, textAlign: 'right' }} aria-label="Akcja" />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((s, rowIdx) => {
-                const sc = scores[s.id];
-                const fsrsCard = fsrsCards[`song:${s.id}`];
-                const mem = getMemoryStatus(fsrsCard);
-                const isFav = favoriteSet.has(s.id);
-                const isCustomOrMidi = s.source === 'youtube' || s.source === 'upload' || s.source === 'midi';
-                const isMenuOpen = catMenuSongId === s.id;
-                const openUpward = filtered.length > 4 && rowIdx >= filtered.length - 3;
-
-                const memTone =
-                  mem.percent === null
-                    ? 'muted'
-                    : mem.percent >= 75
-                    ? 'sage'
-                    : mem.percent >= 60
-                    ? 'brass'
-                    : 'vermilion';
-
-                return (
-                  <tr key={s.id}>
-                    <td>
-                      <button
-                        type="button"
-                        className={`song-star ${isFav ? 'song-star--on' : ''}`}
-                        onClick={() => onToggleFavorite?.(s.id)}
-                        aria-pressed={isFav}
-                        aria-label={isFav ? `Usuń ${s.title} z ulubionych` : `Dodaj ${s.title} do ulubionych`}
-                      >
-                        {isFav ? '★' : '☆'}
-                      </button>
-                    </td>
-                    <td>
-                      <div className="song-title-cell">{s.title}</div>
-                      <div className="song-artist-cell">{s.artist}</div>
-                    </td>
-                    <td className="song-meta-cell">{isCustomOrMidi ? 'Własne' : s.category}</td>
-                    <td className="song-meta-cell">{DIFFICULTY_LABELS[s.difficulty] || 'Średni'}</td>
-                    <td className="song-mono-cell">{s.bpm} BPM</td>
-                    <td className="song-mono-cell">{formatTime(s.duration)}</td>
-                    <td>
-                      <div className="fsrs-cell">
-                        <span className={`fsrs-cell__pct fsrs-cell__pct--${memTone}`}>
-                          {mem.percent !== null ? `${mem.percent}%` : 'Nowy'}
-                        </span>
-                        <div className="meter-track" style={{ height: 3 }}>
-                          <div
-                            className={`meter-fill ${
-                              memTone === 'sage'
-                                ? 'meter-fill--sage'
-                                : memTone === 'vermilion'
-                                ? 'meter-fill--vermilion'
-                                : ''
-                            }`}
-                            style={{ transform: `scaleX(${mem.retrievability || 0})` }}
-                          />
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      {sc ? (
-                        <span className="song-score-cell">
-                          {sc.bestGrade ? `${sc.bestGrade}  ` : ''}
-                          {sc.bestAccuracy}%
-                        </span>
-                      ) : (
-                        <span className="song-score-cell song-score-cell--empty">—</span>
-                      )}
-                    </td>
-                    <td className="song-actions-cell">
-                      <div className="song-actions-inner" style={{ position: 'relative' }}>
-                        {customCategories.length > 0 && (
-                          <button
-                            type="button"
-                            className="btn btn--ghost"
-                            style={{ padding: '4px 6px', fontSize: 12 }}
-                            onClick={() => {
-                              setCatMenuSongId(isMenuOpen ? null : s.id);
-                              setQuickCatName('');
-                            }}
-                            title="Przypisz do kategorii"
-                          >
-                            +Kat.
-                          </button>
-                        )}
-                        {isCustomOrMidi && (
-                          <button
-                            type="button"
-                            className="btn btn--ghost"
-                            style={{ padding: '4px 6px', fontSize: 12, color: 'var(--at-muted)' }}
-                            onClick={() => onDeleteCustomSong?.(s)}
-                            title="Usuń własny utwór"
-                          >
-                            Usuń
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn--brass-link"
-                          onClick={() => onSelectSong(s)}
-                        >
-                          Zagraj
-                        </button>
-
-                        {isMenuOpen && (
-                          <div
-                            ref={catMenuRef}
-                            className={`cat-popover ${openUpward ? 'cat-popover--up' : ''}`}
-                            role="dialog"
-                            aria-label={`Kategorie dla ${s.title}`}
-                          >
-                            <div className="cat-popover__title">Przypisz do kategorii</div>
-                            <div className="cat-popover__list">
-                              {customCategories.map((c) => {
-                                const checked = c.songIds.includes(s.id);
-                                return (
-                                  <button
-                                    key={c.id}
-                                    type="button"
-                                    className={`cat-popover__item ${checked ? 'cat-popover__item--on' : ''}`}
-                                    onClick={() => onToggleSongInCategory?.(c.id, s.id)}
-                                  >
-                                    <span>{checked ? '✓' : '○'}</span>
-                                    <span>{c.name}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            <form onSubmit={(e) => handleQuickCreateAndAssign(e, s.id)} className="cat-popover__form">
-                              <input
-                                type="text"
-                                className="input"
-                                placeholder="Nowa..."
-                                value={quickCatName}
-                                onChange={(e) => setQuickCatName(e.target.value)}
-                              />
-                              <button type="submit" className="btn btn--sm" disabled={!quickCatName.trim()}>
-                                +
-                              </button>
-                            </form>
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="song-groups-stack">
+          {groupedSections.map((group) => {
+            const isCollapsed = collapsedGroups.has(group.key);
+            return (
+              <section key={group.key} className="song-group-section" aria-label={group.heading}>
+                <button
+                  type="button"
+                  className="song-group-head"
+                  aria-expanded={!isCollapsed}
+                  onClick={() => toggleGroupCollapsed(group.key)}
+                >
+                  <span className="song-group-title">{group.heading}</span>
+                  <span className="song-group-meta">
+                    <span className="song-group-count">{formatSongCount(group.songs.length)}</span>
+                    <span className="song-group-toggle" aria-hidden="true">
+                      {isCollapsed ? '+' : '−'}
+                    </span>
+                  </span>
+                </button>
+                {!isCollapsed && renderSongTable(group.songs)}
+              </section>
+            );
+          })}
         </div>
       )}
     </>

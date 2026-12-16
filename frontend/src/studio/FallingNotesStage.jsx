@@ -70,6 +70,17 @@ function roundRect(ctx, x, y, w, h, r) {
 
 const MIN_VISUAL_FLASH_MS = 180;
 
+function computeKeyboardMetrics(width, height, whiteCount) {
+  const whiteW = width / whiteCount;
+  const keyH = Math.max(
+    104,
+    Math.min(220, Math.round(Math.min(height * 0.24, Math.max(128, whiteW * 3.4))))
+  );
+  const strikeY = height - keyH;
+  const blackH = Math.round(keyH * 0.61);
+  return { whiteW, keyH, strikeY, blackH };
+}
+
 export default function FallingNotesStage({
   song,
   mode, // 'wait' | 'rhythm' | 'demo'
@@ -757,9 +768,7 @@ export default function FallingNotesStage({
 
       const pal = readStagePalette(p.stageTheme);
       const layout = layoutRef.current;
-      const whiteW = width / layout.whiteCount;
-      const keyH = Math.max(92, Math.min(126, Math.round(height * 0.21)));
-      const strikeY = height - keyH;
+      const { whiteW, keyH, strikeY, blackH } = computeKeyboardMetrics(width, height, layout.whiteCount);
       const lookaheadVisibleSec = 3.2;
       const pxPerSec = strikeY / lookaheadVisibleSec;
 
@@ -1026,8 +1035,6 @@ export default function FallingNotesStage({
       ctx.fillRect(0, strikeY - 2, width, 2);
 
       // G. 61-Key (or 88-Key) Piano Keyboard — White keys then Black keys
-      const blackH = Math.round(keyH * 0.60);
-
       const getActivePress = (midi) => st.pressedPitches.get(midi) || st.visualFlash.get(midi) || null;
 
       // White keys
@@ -1156,14 +1163,10 @@ export default function FallingNotesStage({
     const x = Math.max(0, Math.min(rect.width - 0.01, clientX - rect.left));
     const y = clientY - rect.top;
     const height = rect.height;
-    const keyH = Math.max(108, Math.min(156, Math.round(height * 0.27)));
-    const strikeY = height - keyH;
+    const layout = layoutRef.current;
+    const { whiteW, strikeY, blackH } = computeKeyboardMetrics(rect.width, height, layout.whiteCount);
     // Allow 6px generous tolerance right on top of the strike bar
     if (y < strikeY - 6 || y > height + 4) return null;
-
-    const layout = layoutRef.current;
-    const whiteW = rect.width / layout.whiteCount;
-    const blackH = Math.round(keyH * 0.62);
 
     // Check black keys first
     if (y <= strikeY + blackH + 5) {

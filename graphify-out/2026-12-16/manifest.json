@@ -30,9 +30,9 @@
     "semantic_hash": "aa1c46b964301761fd8de37d0577d4f5"
   },
   "frontend/package.json": {
-    "mtime": 1797417927.9264917,
-    "seen": 1797418037.862131,
-    "ast_hash": "4459a2fdf296f55ee962c4a4b51a982e",
+    "mtime": 1797420906.5330255,
+    "seen": 1797421306.2202766,
+    "ast_hash": "78e7c8d7fe73d97578aba61e2f55f5b6",
     "semantic_hash": ""
   },
   "frontend/src/App.jsx": {
@@ -84,16 +84,16 @@
     "semantic_hash": "ee6ecae608a0298e45393eb5505e419e"
   },
   "frontend/src/data/songBuilder.js": {
-    "mtime": 1797176531.8778644,
-    "seen": 1797411891.8607337,
-    "ast_hash": "571cddbe2788d3710e678a1f6d003fd2",
-    "semantic_hash": "571cddbe2788d3710e678a1f6d003fd2"
+    "mtime": 1797420765.8363373,
+    "seen": 1797421306.2202766,
+    "ast_hash": "44647b93bd9262a3843535478789d0f6",
+    "semantic_hash": ""
   },
   "frontend/src/data/songs.js": {
-    "mtime": 1797271438.0762842,
-    "seen": 1797411891.8607337,
-    "ast_hash": "805fa553dcecb0392e42d404f833db14",
-    "semantic_hash": "805fa553dcecb0392e42d404f833db14"
+    "mtime": 1797420788.5752604,
+    "seen": 1797421306.2202766,
+    "ast_hash": "323e4faf49ff65c14ed2399eeb1e0099",
+    "semantic_hash": ""
   },
   "frontend/src/main.jsx": {
     "mtime": 1797176791.9964724,
@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "frontend/src/styles/app.css": {
-    "mtime": 1797419001.087467,
-    "seen": 1797419146.1083477,
-    "ast_hash": "36aaa22d82c496ff58e21100f9528745",
+    "mtime": 1797421074.9285347,
+    "seen": 1797421306.2202766,
+    "ast_hash": "45f8cccf729e06ba8ef4e3c1787fe3a2",
     "semantic_hash": ""
   },
   "frontend/src/styles/base.css": {
@@ -216,15 +216,15 @@
     "semantic_hash": ""
   },
   "frontend/src/views/LibraryView.jsx": {
-    "mtime": 1797418938.3859012,
-    "seen": 1797419146.1093473,
-    "ast_hash": "f458ad7422e7a472595dd9e3b138529b",
+    "mtime": 1797420880.2996378,
+    "seen": 1797421306.2202766,
+    "ast_hash": "a7c7e1fd657b066d2d01f076cea88e6d",
     "semantic_hash": ""
   },
   "frontend/src/views/StudioView.jsx": {
-    "mtime": 1797419001.3113651,
-    "seen": 1797419146.1093473,
-    "ast_hash": "b067963035848aeb6422f498104ec129",
+    "mtime": 1797420880.9208343,
+    "seen": 1797421306.2202766,
+    "ast_hash": "9743bd040a18e3a6c802feec3f7b95df",
     "semantic_hash": ""
   },
   "frontend/src/views/YouTubeView.jsx": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "graphify-out/memory/conv_20261216_9483b86c.md": {
-    "mtime": 1797418056.147387,
-    "seen": 1797418058.9789932,
-    "ast_hash": "50470ab9642ddf3617de7afd246788ef",
+    "mtime": 1797421331.384907,
+    "seen": 1797421334.2561755,
+    "ast_hash": "67293cba259292f55774649a59d043bc",
     "semantic_hash": ""
   },
   "graphify-out/memory/query_20261216_104711_9b8b323a_brand_rename__klawisz____piano_studio_across_entir.md": {
@@ -447,6 +447,30 @@
     "mtime": 1797419138.9745574,
     "seen": 1797419146.1093473,
     "ast_hash": "569b175ddbb5db42da78ff83af02bdb4",
+    "semantic_hash": ""
+  },
+  "frontend/src/data/polishHitsClassic.js": {
+    "mtime": 1797420766.071129,
+    "seen": 1797421306.2202766,
+    "ast_hash": "e3c420613deaa099a94c84c225e821b8",
+    "semantic_hash": ""
+  },
+  "frontend/src/data/polishHitsModern.js": {
+    "mtime": 1797420766.320175,
+    "seen": 1797421306.2202766,
+    "ast_hash": "6a939334e5a3e1ced8bc8c02b0ca2886",
+    "semantic_hash": ""
+  },
+  "frontend/tests/songs.test.mjs": {
+    "mtime": 1797420906.2962084,
+    "seen": 1797421306.2202766,
+    "ast_hash": "a0cd020142ba134520fa521730887e99",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_114140_a54d1bf9_polish_repertoire_expansion_1966_2026_and_grouped.md": {
+    "mtime": 1797421300.5374653,
+    "seen": 1797421306.2202766,
+    "ast_hash": "387a519553a859cdf2b72709ff09c9d5",
     "semantic_hash": ""
   }
 }
