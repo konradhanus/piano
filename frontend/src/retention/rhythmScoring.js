@@ -109,23 +109,83 @@ export function computeScoreV2({
 }
 
 /**
- * Assign classic rhythm-game rank SS / S / A / B / C.
+ * Canonical rank scale from weakest (C) to highest (SS) with plain-Polish explanations.
+ */
+export const GRADE_SCALE = Object.freeze([
+  {
+    grade: 'C',
+    verdict: 'Do poćwiczenia',
+    label: 'Rozgrzewka',
+    meaning: 'Dobry początek (<76%) — poćwicz trudniejsze takty nieco wolniej',
+    shortRange: '<76%',
+    tone: 'muted',
+    color: '#c4a79b',
+    rank: 1,
+  },
+  {
+    grade: 'B',
+    verdict: 'Dobrze',
+    label: 'Dobra baza',
+    meaning: 'Solidne wykonanie (76–87%) — już blisko pełnej płynności',
+    shortRange: '76–87%',
+    tone: 'steel',
+    color: '#72b5c4',
+    rank: 2,
+  },
+  {
+    grade: 'A',
+    verdict: 'Świetnie!',
+    label: 'Świetna płynność',
+    meaning: 'Bardzo dobry wynik (88%+) — wysoka precyzja, o krok od rangi S',
+    shortRange: '88–94%',
+    tone: 'sage',
+    color: '#78c996',
+    rank: 3,
+  },
+  {
+    grade: 'S',
+    verdict: 'Mistrzowsko!',
+    label: 'Mistrzowskie wykonanie',
+    meaning: 'Poziom koncertowy (95%+ i najwyżej 1 drobna pomyłka)',
+    shortRange: '95%+',
+    tone: 'brass',
+    color: '#f5c77e',
+    rank: 4,
+  },
+  {
+    grade: 'SS',
+    verdict: 'Perfekcyjnie!',
+    label: 'Perfekcja (Full Combo)',
+    meaning: 'Najwyższa możliwa ocena — 99–100% bez ani jednej pomyłki',
+    shortRange: '99%+ FC',
+    tone: 'gold',
+    color: '#ffe082',
+    rank: 5,
+  },
+]);
+
+export function getGradeDetails(grade) {
+  return GRADE_SCALE.find((item) => item.grade === grade) || GRADE_SCALE[0];
+}
+
+/**
+ * Assign classic rhythm-game rank SS / S / A / B / C with human-readable Polish verdict.
  */
 export function evaluateGrade({ accuracyPct = 0, missed = 0, wrong = 0, hits = 0, totalTarget = 1 }) {
   const fullCombo = hits >= totalTarget && missed === 0 && wrong === 0;
   if (accuracyPct >= 99 && fullCombo) {
-    return { grade: 'SS', label: 'Perfekcja (Full Combo)', fullCombo: true, color: '#ffe082' };
+    return { ...getGradeDetails('SS'), fullCombo: true };
   }
   if (accuracyPct >= 95 && missed <= 1 && wrong <= 1) {
-    return { grade: 'S', label: 'Mistrzowskie wykonanie', fullCombo, color: '#f5c77e' };
+    return { ...getGradeDetails('S'), fullCombo };
   }
   if (accuracyPct >= 88) {
-    return { grade: 'A', label: 'Świetna płynność', fullCombo, color: '#78c996' };
+    return { ...getGradeDetails('A'), fullCombo };
   }
   if (accuracyPct >= 76) {
-    return { grade: 'B', label: 'Dobra baza', fullCombo: false, color: '#72b5c4' };
+    return { ...getGradeDetails('B'), fullCombo: false };
   }
-  return { grade: 'C', label: 'Rozgrzewka', fullCombo: false, color: '#c4a79b' };
+  return { ...getGradeDetails('C'), fullCombo: false };
 }
 
 /**

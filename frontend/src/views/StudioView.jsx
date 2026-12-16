@@ -10,7 +10,12 @@ import { pianoSynth } from '../audio/pianoSynth.js';
 import { casioMidi } from '../midi/casioMidi.js';
 import { getTodayKey, recordPracticeResult } from '../utils/storage.js';
 import { masteryTracker } from '../utils/masteryTracker.js';
-import { getNearMissMessage, launchConfetti } from '../retention/rhythmScoring.js';
+import {
+  GRADE_SCALE,
+  getGradeDetails,
+  getNearMissMessage,
+  launchConfetti,
+} from '../retention/rhythmScoring.js';
 import { getMemoryStatus } from '../retention/fsrsEngine.js';
 import {
   STAGE_THEMES,
@@ -30,7 +35,18 @@ import {
   findBarBlockIndex,
   getDrillCountdownState,
 } from '../retention/barDrillEngine.js';
-import { rankRecommendedSongs } from '../retention/recommenderBandit.js';
+import { buildPostSessionCarousel } from '../retention/recommenderBandit.js';
+import { loadReelsProfile } from '../retention/reelsFeedEngine.js';
+
+function formatCompactPractice(seconds) {
+  const sec = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (sec < 60) return sec >= 15 ? `${sec} s` : '';
+  const mins = Math.floor(sec / 60);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs} h ${rem} m` : `${hrs} h`;
+}
 
 export default function StudioView({
   song,
@@ -83,6 +99,8 @@ export default function StudioView({
     multiplier: 1,
   });
   const [completion, setCompletion] = useState(null);
+  const [carouselFilter, setCarouselFilter] = useState('mix');
+  const carouselTrackRef = useRef(null);
   const [rearranging, setRearranging] = useState(false);
   const [mistakeEvents, setMistakeEvents] = useState([]);
   const [autoTempoFlow, setAutoTempoFlow] = useState(false);
@@ -124,6 +142,7 @@ export default function StudioView({
     setCurrentTime(0);
     setDuration(song?.duration || 1);
     setCompletion(null);
+    setCarouselFilter('mix');
     setWaitNotes(null);
     setMistakeEvents([]);
     setAutoTempoFlow(false);
@@ -337,12 +356,16 @@ export default function StudioView({
         casioMidi.playVictoryLedWave('victory');
       }
 
+      setCarouselFilter('mix');
       setCompletion({
         accuracy: res.accuracy,
         stars: res.stars,
         score: res.score,
         grade: res.gradeInfo.grade,
         gradeLabel: res.gradeInfo.label,
+        gradeVerdict: res.gradeInfo.verdict,
+        gradeMeaning: res.gradeInfo.meaning,
+        gradeTone: res.gradeInfo.tone,
         fullCombo: res.gradeInfo.fullCombo,
         isNewPb: res.isNewPb,
         nearMiss,
@@ -548,17 +571,59 @@ export default function StudioView({
     [mistakeEvents, duration]
   );
 
-  const nextRecommendedSong = useMemo(() => {
-    const picks = rankRecommendedSongs(allSongs, {
+  const carouselData = useMemo(() => {
+    if (!completion) {
+      return { items: [], counts: { mix: 0, favorites: 0, discover: 0 } };
+    }
+    const reelsProfile = loadReelsProfile();
+    return buildPostSessionCarousel(allSongs, {
+      activeSong: song,
       progress,
       fsrsCards,
       favorites,
+      songPracticeSeconds: mastery?.songPracticeSeconds || {},
+      reelsSongStats: reelsProfile?.songStats || {},
       glickoRating,
-      activeSongId: song?.id,
-      limit: 1,
+      mode: carouselFilter,
+      limit: 16,
     });
-    return picks[0] || null;
-  }, [allSongs, progress, fsrsCards, favorites, glickoRating, song?.id]);
+  }, [
+    completion,
+    allSongs,
+    song,
+    progress,
+    fsrsCards,
+    favorites,
+    mastery?.songPracticeSeconds,
+    glickoRating,
+    carouselFilter,
+  ]);
+
+  const handleCarouselScroll = useCallback((direction) => {
+    const el = carouselTrackRef.current;
+    if (!el) return;
+    const step = Math.max(260, Math.round(el.clientWidth * 0.68));
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  }, []);
+
+  const handleCarouselWheel = useCallback((e) => {
+    const el = carouselTrackRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth + 4) {
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    }
+  }, []);
+
+  const handleSelectCarouselSong = useCallback(
+    (pickedSong) => {
+      if (!pickedSong) return;
+      pianoSynth.unlock();
+      setCompletion(null);
+      onSelectSong?.(pickedSong);
+    },
+    [onSelectSong]
+  );
 
   const handlePracticeWeakSpot = useCallback((spot) => {
     if (!spot) return;
@@ -1206,165 +1271,322 @@ export default function StudioView({
         </div>
       </div>
 
-      {/* Screen 02: Serene Editorial Session Summary Overlay (1:1 FigCraft Parity) */}
-      {completion && (
-        <div className="summary-overlay" role="dialog" aria-modal="true" aria-label="Podsumowanie sesji">
-          <div className="summary-sheet">
-            <div className="summary-head">
-              <div>
-                <div className="summary-kicker">
-                  {completion.isNewPb ? 'Utwór ukończony — nowy rekord osobisty' : 'Utwór ukończony'}
+      {/* Screen 02: Single-Screen Editorial Session Summary Overlay with Grade Legend & Next-Song Carousel */}
+      {completion && (() => {
+        const gradeMeta = getGradeDetails(completion.grade);
+        return (
+          <div className="summary-overlay" role="dialog" aria-modal="true" aria-label="Podsumowanie sesji">
+            <div className="summary-sheet">
+              <div className="summary-head">
+                <div className="summary-head__main">
+                  <div className="summary-kicker">
+                    {completion.isNewPb ? 'Utwór ukończony — nowy rekord osobisty' : 'Utwór ukończony'}
+                  </div>
+                  <h2 className="summary-title">{song?.title}</h2>
+                  <p className="summary-sub">
+                    {completion.nearMiss}
+                    {completion.nextReviewDays
+                      ? completion.nextReviewDays < 1
+                        ? ' Kolejna powtórka FSRS już jutro.'
+                        : ` Kolejna powtórka FSRS za ${Math.round(completion.nextReviewDays)} ${
+                            Math.round(completion.nextReviewDays) === 1 ? 'dzień' : 'dni'
+                          }.`
+                      : ''}
+                  </p>
                 </div>
-                <h2 className="summary-title">{song?.title}</h2>
-                <p className="summary-sub">
-                  {completion.nearMiss}
-                  {completion.nextReviewDays
-                    ? ` Kolejna powtórka FSRS zaplanowana za ${completion.nextReviewDays} dni.`
-                    : ''}
-                </p>
-              </div>
-              <div className="summary-grade" aria-label={`Ocena ${completion.grade}`}>
-                {completion.grade}
-              </div>
-            </div>
 
-            <hr className="hrule" />
-
-            <div className="summary-metrics">
-              <div className="summary-metric">
-                <span className="summary-metric__label">Wynik ScoreV2</span>
-                <span className="summary-metric__val">
-                  {(completion.score || 0).toLocaleString('pl-PL')}
-                </span>
-              </div>
-              <span className="vrule" style={{ height: 46 }} aria-hidden="true" />
-              <div className="summary-metric">
-                <span className="summary-metric__label">Trafność</span>
-                <span className="summary-metric__val summary-metric__val--sage">
-                  {String(completion.accuracy).replace('.', ',')}%
-                </span>
-              </div>
-              <span className="vrule" style={{ height: 46 }} aria-hidden="true" />
-              <div className="summary-metric">
-                <span className="summary-metric__label">Najdłuższa seria</span>
-                <span className="summary-metric__val">
-                  <span>{completion.maxStreak}</span>
-                  <span className="summary-metric__unit">nuty</span>
-                </span>
-              </div>
-              <span className="vrule" style={{ height: 46 }} aria-hidden="true" />
-              <div className="summary-metric">
-                <span className="summary-metric__label">Ocena gwiazdkowa</span>
-                <span className="summary-metric__val summary-metric__val--brass">
-                  {completion.stars} / 3
-                </span>
-              </div>
-            </div>
-
-            <hr className="hrule" />
-
-            <div className="summary-insights">
-              <div className="summary-insight">
-                <span className="summary-insight__title summary-insight__title--vermilion">
-                  {completion.weakSpot ? 'Wykryty trudny fragment' : 'Równomierne wykonanie'}
-                </span>
-                <p className="summary-insight__body">
-                  {completion.weakSpot
-                    ? `W taktach ${completion.weakSpot.barFrom}–${completion.weakSpot.barTo} pojawiły się ${completion.weakSpot.count || 3} potknięcia. Jedno kliknięcie zapętli ten fragment w tempie 70% z automatycznym przyspieszaniem.`
-                    : 'Bez wyraźnych skupisk błędów w całym utworze. Możesz zwiększyć tempo w Narzędziach lub przejść do kolejnego utworu.'}
-                </p>
+                <div
+                  className={`summary-grade-card summary-grade-card--${gradeMeta.tone}`}
+                  aria-label={`Ocena ${gradeMeta.grade}: ${gradeMeta.verdict} — ${gradeMeta.meaning}`}
+                >
+                  <div className="summary-grade-card__top">
+                    <div className="summary-grade-letter">{gradeMeta.grade}</div>
+                    <div className="summary-grade-copy">
+                      <span className="summary-grade-kicker">Ocena wykonania</span>
+                      <span className="summary-grade-verdict">{gradeMeta.verdict}</span>
+                      <span className="summary-grade-meaning">{gradeMeta.meaning}</span>
+                    </div>
+                  </div>
+                  <div
+                    className="summary-grade-scale"
+                    aria-label="Skala ocen od najsłabszej C do najwyższej SS"
+                  >
+                    <span className="summary-grade-scale__lbl">Skala:</span>
+                    {GRADE_SCALE.map((tier) => {
+                      const active = tier.grade === gradeMeta.grade;
+                      return (
+                        <span
+                          key={tier.grade}
+                          className={`summary-grade-scale__step ${
+                            active ? 'summary-grade-scale__step--active' : ''
+                          }`}
+                          title={`${tier.grade} — ${tier.verdict} (${tier.shortRange})`}
+                        >
+                          {tier.grade}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
-              <div className="summary-insight">
-                <span className="summary-insight__title summary-insight__title--brass">
-                  {completion.droppedItem ? 'Nowe brzmienie z puli nagród' : 'Postęp w puli nagród i misjach'}
-                </span>
-                <p className="summary-insight__body">
-                  {completion.droppedItem
-                    ? `Odblokowano ${completion.droppedItem.name}. Ukończ jeszcze ${Math.max(0, 3 - questsDoneCount)} utwór, aby zamknąć dzisiejsze misje (${questsDoneCount} z 3).`
-                    : `Szansa na kolejną nagrodę PRD wynosi teraz ${completion.nextDropPct}%. Ukończone dzisiejsze misje: ${questsDoneCount} z 3.`}
-                </p>
-              </div>
-            </div>
+              <hr className="hrule" />
 
-            <div className="summary-actions">
-              <div className="summary-actions__left">
-                {completion.weakSpot ? (
-                  <>
+              <div className="summary-metrics">
+                <div className="summary-metric">
+                  <span className="summary-metric__label">Wynik ScoreV2</span>
+                  <span className="summary-metric__val">
+                    {(completion.score || 0).toLocaleString('pl-PL')}
+                  </span>
+                </div>
+                <span className="vrule" style={{ height: 38 }} aria-hidden="true" />
+                <div className="summary-metric">
+                  <span className="summary-metric__label">Trafność</span>
+                  <span className="summary-metric__val summary-metric__val--sage">
+                    {String(completion.accuracy).replace('.', ',')}%
+                  </span>
+                </div>
+                <span className="vrule" style={{ height: 38 }} aria-hidden="true" />
+                <div className="summary-metric">
+                  <span className="summary-metric__label">Najdłuższa seria</span>
+                  <span className="summary-metric__val">
+                    <span>{completion.maxStreak}</span>
+                    <span className="summary-metric__unit">nuty</span>
+                  </span>
+                </div>
+                <span className="vrule" style={{ height: 38 }} aria-hidden="true" />
+                <div className="summary-metric">
+                  <span className="summary-metric__label">Gwiazdki</span>
+                  <span className="summary-metric__val summary-metric__val--brass">
+                    {completion.stars} / 3
+                  </span>
+                </div>
+              </div>
+
+              <hr className="hrule" />
+
+              <div className="summary-insights">
+                <div className="summary-insight">
+                  <span className="summary-insight__title summary-insight__title--vermilion">
+                    {completion.weakSpot ? 'Wykryty trudny fragment' : 'Równomierne wykonanie'}
+                  </span>
+                  <p className="summary-insight__body">
+                    {completion.weakSpot
+                      ? `W taktach ${completion.weakSpot.barFrom}–${completion.weakSpot.barTo} pojawiły się ${completion.weakSpot.count || 3} potknięcia — możesz je od razu zapętlić w 70% tempa.`
+                      : 'Bez wyraźnych skupisk błędów w całym utworze. Możesz przyspieszyć tempo albo wybrać kolejny utwór poniżej.'}
+                  </p>
+                </div>
+
+                <div className="summary-insight">
+                  <span className="summary-insight__title summary-insight__title--brass">
+                    {completion.droppedItem ? 'Nowe brzmienie z puli nagród' : 'Pula nagród i misje dnia'}
+                  </span>
+                  <p className="summary-insight__body">
+                    {completion.droppedItem
+                      ? `Odblokowano ${completion.droppedItem.name}. Dzisiejsze misje: ${questsDoneCount} z 3.`
+                      : `Szansa na kolejną nagrodę PRD: ${completion.nextDropPct}%. Ukończone dzisiejsze misje: ${questsDoneCount} z 3.`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="summary-actions">
+                <div className="summary-actions__left">
+                  {completion.weakSpot ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--primary"
+                        style={{ padding: '9px 18px' }}
+                        onClick={() => handlePracticeWeakSpot(completion.weakSpot)}
+                      >
+                        Ćwicz takty {completion.weakSpot.barFrom}–{completion.weakSpot.barTo} w 70%
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ padding: '9px 16px', fontSize: 13.5 }}
+                        onClick={handleRestart}
+                      >
+                        Zagraj ponownie
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
                       className="btn btn--primary"
-                      style={{ padding: '11px 22px' }}
-                      onClick={() => handlePracticeWeakSpot(completion.weakSpot)}
-                    >
-                      Ćwicz takty {completion.weakSpot.barFrom}–{completion.weakSpot.barTo} w 70%
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{ padding: '11px 18px', fontSize: 14 }}
+                      style={{ padding: '9px 18px' }}
                       onClick={handleRestart}
                     >
                       Zagraj ponownie
                     </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    style={{ padding: '11px 22px' }}
-                    onClick={handleRestart}
-                  >
-                    Zagraj ponownie
-                  </button>
-                )}
+                  )}
+                  <span className="summary-piano-hint">
+                    lub naciśnij dowolną nutę na pianinie, aby zagrać ponownie
+                  </span>
+                </div>
+
+                <div className="summary-actions__right">
+                  {nextLesson ? (
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      style={{ fontSize: 13.5 }}
+                      onClick={() => {
+                        setCompletion(null);
+                        onSelectLesson(nextLesson);
+                      }}
+                    >
+                      Następna lekcja: {nextLesson.title} →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      style={{ fontSize: 13.5 }}
+                      onClick={() => {
+                        setCompletion(null);
+                        onOpenLibrary();
+                      }}
+                    >
+                      Pełny repertuar →
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {nextLesson ? (
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  style={{ fontSize: 14 }}
-                  onClick={() => {
-                    setCompletion(null);
-                    onSelectLesson(nextLesson);
-                  }}
-                >
-                  Przejdź do: {nextLesson.title}
-                </button>
-              ) : nextRecommendedSong && onSelectSong ? (
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  style={{ fontSize: 14 }}
-                  onClick={() => {
-                    setCompletion(null);
-                    onSelectSong(nextRecommendedSong.song);
-                  }}
-                >
-                  Przejdź do: {nextRecommendedSong.song.title}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  style={{ fontSize: 14 }}
-                  onClick={() => {
-                    setCompletion(null);
-                    onOpenLibrary();
-                  }}
-                >
-                  Wróć do repertuaru
-                </button>
+              {/* Bottom In-Screen Carousel: Favorites/Frequent + Tailored Proposals */}
+              {allSongs.length > 1 && onSelectSong && (
+                <section className="summary-carousel" aria-label="Inne utwory do zagrania">
+                  <div className="summary-carousel__head">
+                    <div className="summary-carousel__head-left">
+                      <span className="summary-carousel__title">Zagraj kolejny utwór</span>
+                      <div className="seg-group" role="group" aria-label="Filtr propozycji utworów">
+                        <button
+                          type="button"
+                          className="seg-btn"
+                          aria-pressed={carouselFilter === 'mix'}
+                          onClick={() => {
+                            setCarouselFilter('mix');
+                            carouselTrackRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+                          }}
+                        >
+                          Dla Ciebie
+                        </button>
+                        <button
+                          type="button"
+                          className="seg-btn"
+                          aria-pressed={carouselFilter === 'favorites'}
+                          onClick={() => {
+                            setCarouselFilter('favorites');
+                            carouselTrackRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+                          }}
+                        >
+                          Ulubione i częste
+                          {carouselData.counts.favorites > 0 ? ` (${carouselData.counts.favorites})` : ''}
+                        </button>
+                        <button
+                          type="button"
+                          className="seg-btn"
+                          aria-pressed={carouselFilter === 'discover'}
+                          onClick={() => {
+                            setCarouselFilter('discover');
+                            carouselTrackRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+                          }}
+                        >
+                          Propozycje
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="summary-carousel__nav">
+                      <button
+                        type="button"
+                        className="summary-carousel__arrow"
+                        aria-label="Przewiń utwory w lewo"
+                        onClick={() => handleCarouselScroll(-1)}
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        className="summary-carousel__arrow"
+                        aria-label="Przewiń utwory w prawo"
+                        onClick={() => handleCarouselScroll(1)}
+                      >
+                        →
+                      </button>
+                    </div>
+                  </div>
+
+                  {carouselData.items.length === 0 ? (
+                    <div className="summary-carousel__empty">
+                      <span>Nie masz jeszcze ulubionych ani często granych utworów — zacznij od propozycji dla Ciebie.</span>
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => setCarouselFilter('mix')}
+                      >
+                        Pokaż propozycje
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      ref={carouselTrackRef}
+                      className="summary-carousel__track"
+                      onWheel={handleCarouselWheel}
+                    >
+                      {carouselData.items.map((item) => {
+                        const pracText = formatCompactPractice(item.practiceSec);
+                        const playsText =
+                          item.plays > 0
+                            ? `Grany ${item.plays}×${pracText ? ` · ${pracText}` : ''}`
+                            : `${item.difficultyLabel} · ${formatTime(item.song.duration)}`;
+                        return (
+                          <button
+                            key={item.song.id}
+                            type="button"
+                            className="summary-song-card"
+                            onClick={() => handleSelectCarouselSong(item.song)}
+                          >
+                            <div className="summary-song-card__top">
+                              <span
+                                className={`summary-song-card__tag summary-song-card__tag--${item.tone}`}
+                              >
+                                {item.reason}
+                              </span>
+                              {item.bestGrade ? (
+                                <span
+                                  className="summary-song-card__best"
+                                  title={`Najlepsza ocena: ${item.bestGrade}`}
+                                >
+                                  {item.bestGrade}
+                                </span>
+                              ) : (
+                                <span className="summary-song-card__diff">{item.difficultyLabel}</span>
+                              )}
+                            </div>
+
+                            <div className="summary-song-card__title">{item.song.title}</div>
+                            <div className="summary-song-card__artist">
+                              {item.song.artist}
+                              {item.song.year ? ` · ${item.song.year}` : ''}
+                            </div>
+
+                            <div className="summary-song-card__foot">
+                              <span className="summary-song-card__meta">{playsText}</span>
+                              <span className="summary-song-card__cta">Zagraj →</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               )}
             </div>
-
-            <div className="summary-piano-hint">
-              Naciśnij dowolną nutę na pianinie (Casio LK-280 lub klawisze Z–M, Q–P), aby od razu zagrać ten utwór ponownie.
-            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </>
   );
 }

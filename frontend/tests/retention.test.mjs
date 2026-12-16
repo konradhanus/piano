@@ -120,6 +120,8 @@ test('02 Streak Freeze: auto-bridges 1-day gap using freeze token and preserves 
 });
 
 import {
+  GRADE_SCALE,
+  getGradeDetails,
   judgeTimingOffset,
   getFeverState,
   computeScoreV2,
@@ -323,6 +325,7 @@ test('07 Daily Quests & XP: deterministic per date, awards XP + grand bonus, det
 
 import {
   rankRecommendedSongs,
+  buildPostSessionCarousel,
   createDefaultBanditState,
   computeRecoveringArmScore,
   selectRecoveringBanditTrigger,
@@ -369,4 +372,77 @@ test('08 X-Algorithm Ranker & Duolingo Recovering Bandit: diversity penalty, rec
     now
   );
   assert.ok(trigger && trigger.armId && trigger.text.length > 10);
+});
+
+test('09 Completion Summary: Grade scale Polish descriptions & Post-session song carousel curation', () => {
+  // Grade scale covers C -> B -> A -> S -> SS with explicit Polish verdicts & meanings
+  assert.deepEqual(
+    GRADE_SCALE.map((g) => g.grade),
+    ['C', 'B', 'A', 'S', 'SS']
+  );
+  const gradeA = getGradeDetails('A');
+  assert.equal(gradeA.verdict, 'Świetnie!');
+  assert.ok(gradeA.meaning.includes('88%'));
+  assert.equal(getGradeDetails('C').verdict, 'Do poćwiczenia');
+  assert.equal(getGradeDetails('SS').verdict, 'Perfekcyjnie!');
+
+  const evalA = evaluateGrade({ accuracyPct: 91, missed: 2, wrong: 1, hits: 38, totalTarget: 40 });
+  assert.equal(evalA.grade, 'A');
+  assert.equal(evalA.verdict, 'Świetnie!');
+
+  // Post-session carousel blends favorites/frequently played + fresh similar-vibe/discovery proposals
+  const now = Date.UTC(2026, 11, 16, 18, 0, 0);
+  const catalog = [
+    { id: 'active', title: 'Dni, których nie znamy', artist: 'Marek Grechuta', genre: 'Poezja śpiewana', decade: '1970s', difficulty: 2, duration: 55 },
+    { id: 'fav1', title: 'Różowa Pantera', artist: 'Henry Mancini', genre: 'Filmowe', decade: '1960s', difficulty: 2, duration: 48 },
+    { id: 'freq1', title: 'Jak zapomnieć', artist: 'Jeden Osiem L', genre: 'Hip-Hop', decade: '2000s', difficulty: 2, duration: 50 },
+    { id: 'same-artist', title: 'Będziesz moją panią', artist: 'Marek Grechuta', genre: 'Poezja śpiewana', decade: '1970s', difficulty: 2, duration: 52 },
+    { id: 'fresh1', title: 'Interstellar', artist: 'Hans Zimmer', genre: 'Filmowe', decade: '2010s', difficulty: 3, duration: 64 },
+    { id: 'fresh2', title: 'Oda do Radości', artist: 'Beethoven', genre: 'Klasyka', decade: 'Klasyka', difficulty: 1, duration: 40 },
+  ];
+  const progress = {
+    songScores: {
+      fav1: { bestAccuracy: 94, stars: 3, plays: 5, bestGrade: 'A', lastPlayedAt: now - 3600_000 },
+      freq1: { bestAccuracy: 86, stars: 2, plays: 4, bestGrade: 'B', lastPlayedAt: now - 7200_000 },
+    },
+  };
+  const songPracticeSeconds = { fav1: 420, freq1: 260 };
+
+  const mixRes = buildPostSessionCarousel(catalog, {
+    activeSong: catalog[0],
+    progress,
+    favorites: ['fav1'],
+    songPracticeSeconds,
+    mode: 'mix',
+    limit: 6,
+    nowMs: now,
+  });
+  assert.ok(!mixRes.items.some((i) => i.song.id === 'active'), 'Active song must be excluded from carousel');
+  assert.equal(mixRes.items[0].song.id, 'fav1', 'Favorite/frequent song should lead mixed carousel');
+  assert.ok(mixRes.items[0].reason.includes('Ulubiony'));
+  assert.ok(mixRes.items.slice(0, 4).some((i) => i.pool === 'proposal'), 'First 4 visible cards must include fresh proposals');
+  assert.ok(mixRes.items.slice(0, 4).some((i) => i.pool === 'joy'), 'First 4 visible cards must include joy/frequent picks');
+  assert.equal(mixRes.counts.favorites, 2);
+
+  const favOnly = buildPostSessionCarousel(catalog, {
+    activeSong: catalog[0],
+    progress,
+    favorites: ['fav1'],
+    songPracticeSeconds,
+    mode: 'favorites',
+    limit: 6,
+    nowMs: now,
+  });
+  assert.deepEqual(favOnly.items.map((i) => i.song.id), ['fav1', 'freq1']);
+
+  const discoverOnly = buildPostSessionCarousel(catalog, {
+    activeSong: catalog[0],
+    progress,
+    favorites: ['fav1'],
+    songPracticeSeconds,
+    mode: 'discover',
+    limit: 6,
+    nowMs: now,
+  });
+  assert.ok(discoverOnly.items.some((i) => i.song.id === 'same-artist'), 'Same artist/vibe song should appear in discover proposals');
 });

@@ -312,3 +312,255 @@ export function recordBanditFeedback(prevState, armId, outcome = 'shown', nowMs 
     arms: { ...base.arms, [armId]: nextArm },
   };
 }
+
+const POST_SESSION_DIFF_LABELS = {
+  1: 'Łatwy',
+  2: 'Podstawowy',
+  3: 'Średni',
+  4: 'Zaawansowany',
+};
+
+/**
+ * Curate the bottom horizontal carousel on the Session Completion screen.
+ * Blends:
+ *  - Joy / Frequent songs (favorites, frequently played, high practice time, rewatched reels)
+ *  - Tailored Fresh Proposals (similar genre/era vibe, FSRS refresh, near-miss, flow-matched discovery)
+ *
+ * Returns `{ items, counts }` where each item is ready to render as a compact carousel card.
+ */
+export function buildPostSessionCarousel(
+  songs = [],
+  {
+    activeSong = null,
+    progress = {},
+    fsrsCards = {},
+    favorites = [],
+    songPracticeSeconds = {},
+    reelsSongStats = {},
+    glickoRating = 1200,
+    mode = 'mix', // 'mix' | 'favorites' | 'discover'
+    limit = 14,
+    nowMs = Date.now(),
+  } = {}
+) {
+  if (!Array.isArray(songs) || songs.length === 0) {
+    return { items: [], counts: { mix: 0, favorites: 0, discover: 0 } };
+  }
+
+  const activeId = activeSong?.id || null;
+  const scores = progress?.songScores || {};
+  const favSet = new Set(favorites || []);
+
+  const toCard = (song, { reason, tone, pool, scoreVal = 0 }) => {
+    const sc = scores[song.id] || null;
+    const pracSec = Math.max(0, Math.floor(Number(songPracticeSeconds?.[song.id]) || 0));
+    const diff = song.difficulty || 1;
+    return {
+      song,
+      reason,
+      tone,
+      pool,
+      score: Number(scoreVal.toFixed(2)),
+      isFavorite: favSet.has(song.id),
+      plays: sc?.plays || 0,
+      practiceSec: pracSec,
+      bestGrade: sc?.bestGrade || null,
+      bestAccuracy: sc?.bestAccuracy ?? null,
+      stars: sc?.stars || 0,
+      difficultyLabel: POST_SESSION_DIFF_LABELS[diff] || 'Podstawowy',
+    };
+  };
+
+  // 1. Joy & Frequently Played pool (favorites + high plays / practiced time / reels rewatches)
+  const joyPool = [];
+  for (const song of songs) {
+    if (song.id === activeId) continue;
+    const isFav = favSet.has(song.id);
+    const sc = scores[song.id] || null;
+    const plays = sc?.plays || 0;
+    const pracSec = Math.max(0, Math.floor(Number(songPracticeSeconds?.[song.id]) || 0));
+    const reelStat = reelsSongStats?.[song.id] || null;
+    const rewatches = reelStat?.rewatches || 0;
+    const likedInReels = Boolean(reelStat?.liked);
+
+    if (!isFav && plays < 1 && pracSec < 30 && rewatches < 1 && !likedInReels) {
+      continue;
+    }
+
+    const joyScore =
+      (isFav ? 64 : 0) +
+      Math.min(52, plays * 14) +
+      Math.min(36, pracSec / 18) +
+      Math.min(20, rewatches * 8) +
+      (likedInReels ? 16 : 0) +
+      ((sc?.bestAccuracy || 0) >= 88 ? 8 : 0);
+
+    let reason = '↺ Ostatnio grany';
+    let tone = 'steel';
+    if (isFav && plays >= 2) {
+      reason = '★ Ulubiony · często grany';
+      tone = 'brass';
+    } else if (isFav) {
+      reason = '★ Ulubiony';
+      tone = 'brass';
+    } else if (plays >= 2 || pracSec >= 90) {
+      reason = '↺ Często grany';
+      tone = 'steel';
+    } else if ((sc?.bestAccuracy || 0) >= 88) {
+      reason = '♫ Lubisz grać';
+      tone = 'sage';
+    }
+
+    joyPool.push(toCard(song, { reason, tone, pool: 'joy', scoreVal: joyScore }));
+  }
+  joyPool.sort((a, b) => b.score - a.score);
+
+  // 2. Smart Proposals & Discovery pool (X-Algorithm ranker + vibe similarity to just-finished song)
+  const ranked = rankRecommendedSongs(songs, {
+    progress,
+    fsrsCards,
+    favorites,
+    glickoRating,
+    activeSongId: activeId,
+    nowMs,
+    limit: Math.max(28, limit * 2),
+  });
+
+  const activeGenre = activeSong?.genre || activeSong?.category || null;
+  const activeDecade = activeSong?.decade || null;
+  const activeArtist = activeSong?.artist || null;
+
+  const proposalPool = [];
+  const proposalSeen = new Set();
+
+  // First harvest similar-vibe unplayed/different songs to the one user just enjoyed
+  const similarVibe = [];
+  if (activeSong) {
+    for (const song of songs) {
+      if (song.id === activeId) continue;
+      const sc = scores[song.id] || null;
+      const sameArtist = activeArtist && song.artist === activeArtist;
+      const sameGenre = activeGenre && (song.genre === activeGenre || song.category === activeGenre);
+      const sameDecade = activeDecade && song.decade === activeDecade;
+      const diffDelta = Math.abs((song.difficulty || 1) - (activeSong.difficulty || 1));
+      if (!sameArtist && !sameGenre && !sameDecade) continue;
+
+      const vibeScore =
+        (sameArtist ? 34 : 0) +
+        (sameGenre ? 22 : 0) +
+        (sameDecade ? 12 : 0) +
+        (diffDelta <= 1 ? 14 : 0) +
+        (!sc?.plays ? 12 : -8);
+      similarVibe.push(
+        toCard(song, {
+          reason: sameArtist ? 'Ten sam wykonawca' : 'Podobny klimat',
+          tone: 'steel',
+          pool: 'proposal',
+          scoreVal: vibeScore,
+        })
+      );
+    }
+    similarVibe.sort((a, b) => b.score - a.score);
+  }
+
+  for (const r of ranked) {
+    if (proposalSeen.has(r.song.id)) continue;
+    proposalSeen.add(r.song.id);
+
+    let reason = 'Propozycja dla Ciebie';
+    let tone = 'sage';
+    if (r.badgeKind === 'critical' || r.badgeKind === 'rusting') {
+      reason = 'Odśwież pamięć';
+      tone = 'brass';
+    } else if (r.badgeKind === 'nearmiss') {
+      reason =
+        r.sc?.bestAccuracy >= 88
+          ? `O włos od S (${r.sc.bestAccuracy}%)`
+          : r.sc?.bestAccuracy >= 78
+          ? `Popraw wynik (${r.sc.bestAccuracy}%)`
+          : 'Po 3 gwiazdki';
+      tone = 'sage';
+    } else if (
+      activeGenre &&
+      (r.song.genre === activeGenre || r.song.category === activeGenre) &&
+      !r.sc?.plays
+    ) {
+      reason = 'Podobny klimat';
+      tone = 'steel';
+    } else if (r.badgeKind === 'new') {
+      reason = 'Nowa propozycja';
+      tone = 'sage';
+    } else if (r.badgeKind === 'fav') {
+      reason = '★ Ulubiony do odkrycia';
+      tone = 'brass';
+    } else {
+      reason = 'Idealny poziom';
+      tone = 'muted';
+    }
+
+    proposalPool.push(toCard(r.song, { reason, tone, pool: 'proposal', scoreVal: r.finalScore }));
+  }
+
+  // Splice top 2–3 similar vibe picks near front of proposals if not already there
+  let insertedVibe = 0;
+  for (const v of similarVibe) {
+    if (insertedVibe >= 3) break;
+    if (proposalSeen.has(v.song.id)) continue;
+    proposalSeen.add(v.song.id);
+    proposalPool.splice(Math.min(1 + insertedVibe * 2, proposalPool.length), 0, v);
+    insertedVibe += 1;
+  }
+
+  // Strictly fresh discovery list (prefer unplayed or non-favorite varied songs)
+  const discoverPool = proposalPool.filter((item) => !item.isFavorite || item.plays === 0);
+  const finalDiscover = discoverPool.length >= 4 ? discoverPool : proposalPool;
+
+  // Build balanced interleaved mix: shows BOTH joy/frequent songs AND fresh proposals immediately
+  const mixList = [];
+  const usedMix = new Set();
+  let ji = 0;
+  let pi = 0;
+
+  const pushUnique = (item) => {
+    if (!item || usedMix.has(item.song.id)) return false;
+    usedMix.add(item.song.id);
+    mixList.push(item);
+    return true;
+  };
+
+  while (mixList.length < limit && (ji < joyPool.length || pi < proposalPool.length)) {
+    // Pattern: 1 joy, 1 proposal, 1 joy, 2 proposals ... so first 4 visible cards balance 2 joy + 2 proposals
+    const slot = mixList.length;
+    const preferJoy = slot === 0 || slot === 2 || (slot > 3 && slot % 3 === 0);
+
+    if (preferJoy && ji < joyPool.length) {
+      while (ji < joyPool.length && !pushUnique(joyPool[ji++])) {
+        // advance past duplicates
+      }
+    } else if (pi < proposalPool.length) {
+      while (pi < proposalPool.length && !pushUnique(proposalPool[pi++])) {
+        // advance past duplicates
+      }
+    } else if (ji < joyPool.length) {
+      while (ji < joyPool.length && !pushUnique(joyPool[ji++])) {
+        // advance past duplicates
+      }
+    }
+  }
+
+  let items = mixList.slice(0, limit);
+  if (mode === 'favorites') {
+    items = joyPool.slice(0, limit);
+  } else if (mode === 'discover') {
+    items = finalDiscover.slice(0, limit);
+  }
+
+  return {
+    items,
+    counts: {
+      mix: Math.min(limit, mixList.length),
+      favorites: joyPool.length,
+      discover: Math.min(limit, finalDiscover.length),
+    },
+  };
+}
