@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import FallingNotesStage from '../studio/FallingNotesStage.jsx';
+import { resolveSpaceKeyAction } from '../studio/playbackState.js';
 import { QWERTY_TO_MIDI, formatTime, midiToNoteName } from '../utils/musicTheory.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { casioMidi } from '../midi/casioMidi.js';
@@ -197,43 +198,63 @@ export default function StudioView({
     [onUpdatePrefs]
   );
 
-  // Global keyboard shortcuts inside Studio (Space = Play/Pause, R = Restart)
-  useEffect(() => {
-    const onKey = (e) => {
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        pianoSynth.unlock();
-        setCompletion(null);
-        setIsPlaying((p) => !p);
-      } else if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        setCompletion(null);
-        setSeekState((s) => ({ version: s.version + 1, sec: 0 }));
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  const handleTogglePlay = () => {
-    pianoSynth.unlock();
-    if (completion) {
-      setCompletion(null);
-      setSeekState((s) => ({ version: s.version + 1, sec: 0 }));
-      setIsPlaying(true);
-      return;
-    }
-    setIsPlaying((p) => !p);
+  const playbackSnapshotRef = useRef({
+    isCompletionOpen: false,
+    isPlaying: false,
+    currentTime: 0,
+    duration: 1,
+    hasActiveLoop: false,
+  });
+  playbackSnapshotRef.current = {
+    isCompletionOpen: Boolean(completion),
+    isPlaying,
+    currentTime,
+    duration,
+    hasActiveLoop:
+      loopRange.a !== null && loopRange.b !== null && loopRange.b > loopRange.a + 0.5,
   };
 
   const handleRestart = useCallback(() => {
     pianoSynth.unlock();
     setCompletion(null);
+    setCurrentTime(0);
     setSeekState((s) => ({ version: s.version + 1, sec: 0 }));
     setIsPlaying(true);
   }, []);
+
+  const handleTogglePlay = useCallback(() => {
+    pianoSynth.unlock();
+    const decision = resolveSpaceKeyAction(playbackSnapshotRef.current);
+    if (decision.action === 'restart') {
+      handleRestart();
+      return;
+    }
+    setIsPlaying(decision.nextIsPlaying);
+  }, [handleRestart]);
+
+  // Global keyboard shortcuts inside Studio (Space = Play/Pause or Restart after completion, R = Restart)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (
+          document.activeElement instanceof HTMLElement &&
+          document.activeElement.tagName === 'BUTTON'
+        ) {
+          document.activeElement.blur();
+        }
+        handleTogglePlay();
+      } else if (e.code === 'KeyR') {
+        e.preventDefault();
+        handleRestart();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleTogglePlay, handleRestart]);
 
   // When the Session Summary modal is open, pressing ANY piano note (Casio USB MIDI or QWERTY piano key)
   // immediately closes the summary and restarts the same song from the beginning!

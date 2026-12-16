@@ -27,6 +27,10 @@ import { pianoSynth } from '../audio/pianoSynth.js';
 import { masteryTracker } from '../utils/masteryTracker.js';
 import { computeScoreV2, getFeverState, judgeTimingOffset } from '../retention/rhythmScoring.js';
 import { getStageThemePalette } from '../retention/rewardEngine.js';
+import {
+  needsEngineRewindOnPlay,
+  resetEngineForRestart,
+} from './playbackState.js';
 
 function readStagePalette(themeId) {
   const override = getStageThemePalette(themeId);
@@ -260,55 +264,66 @@ export default function FallingNotesStage({
     if (seekVersion === 0) return;
     const st = engineRef.current;
     const target = Math.max(0, Number(seekTargetSec) || 0);
-    st.songTime = target === 0 ? -0.9 : target;
-    st.completedFired = false;
-    st.waitClusterIndices = [];
-    st.waitingNow = false;
-    st.lastBeatIndex = -999;
-    st.autoPlayed.clear();
-    for (let i = 0; i < st.notes.length; i++) {
-      st.noteState[i] = st.notes[i].start < target - 0.05 ? 3 : 0;
-    }
     if (target === 0) {
-      st.stats = {
-        hits: 0,
-        perfect: 0,
-        good: 0,
-        missed: 0,
-        wrong: 0,
-        streak: 0,
-        maxStreak: 0,
-        totalTarget: st.notes.filter((n) => isTargetHand(n.hand, propsRef.current.handMode)).length,
-        score: 0,
-        weightedHitSum: 0,
-        comboWeightSum: 0,
-        feverBonus: 0,
-        feverTier: 0,
-        feverLabel: '',
-        multiplier: 1,
-      };
-      st.sparks = [];
-      st.floatingLabels = [];
-      st.mistakeEvents = [];
-      st.loopPassStats = { hits: 0, missed: 0, wrong: 0 };
+      const totalTarget = st.notes.filter((n) => isTargetHand(n.hand, propsRef.current.handMode)).length;
+      resetEngineForRestart(st, totalTarget);
       propsRef.current.onStatsUpdate?.({ ...st.stats });
       propsRef.current.onMistakesUpdate?.([]);
+      propsRef.current.onWaitPromptChange?.(null);
+    } else {
+      st.songTime = target;
+      st.completedFired = false;
+      st.waitClusterIndices = [];
+      st.waitingNow = false;
+      st.lastBeatIndex = -999;
+      st.autoPlayed.clear();
+      for (let i = 0; i < st.notes.length; i++) {
+        st.noteState[i] = st.notes[i].start < target - 0.05 ? 3 : 0;
+      }
     }
     casioMidi.allLightsOff();
     pianoSynth.allNotesOff();
     propsRef.current.onTimeUpdate?.(Math.max(0, st.songTime), st.duration);
   }, [seekVersion, seekTargetSec, isTargetHand]);
 
+  const prevIsPlayingRef = useRef(false);
+
   useEffect(() => {
+    const justStarted = isPlaying && !prevIsPlayingRef.current;
+    prevIsPlayingRef.current = isPlaying;
+
     masteryTracker.setActiveSong(song?.id || null);
     masteryTracker.setPlaybackState(isPlaying, mode, song?.id || null);
-    if (!isPlaying) {
+    if (justStarted) {
+      const st = engineRef.current;
+      const loopA = propsRef.current.loopRange?.a;
+      const loopB = propsRef.current.loopRange?.b;
+      const hasLoop = loopA !== null && loopB !== null && loopB > loopA + 0.5;
+      if (
+        st.notes.length > 0 &&
+        needsEngineRewindOnPlay({
+          songTime: st.songTime,
+          duration: st.duration,
+          completedFired: st.completedFired,
+          hasLoop,
+        })
+      ) {
+        const totalTarget = st.notes.filter((n) => isTargetHand(n.hand, propsRef.current.handMode)).length;
+        resetEngineForRestart(st, totalTarget);
+        casioMidi.allLightsOff();
+        pianoSynth.allNotesOff();
+        propsRef.current.onTimeUpdate?.(0, st.duration);
+        propsRef.current.onStatsUpdate?.({ ...st.stats });
+        propsRef.current.onMistakesUpdate?.([]);
+        propsRef.current.onWaitPromptChange?.(null);
+      }
+    } else if (!isPlaying) {
       casioMidi.allLightsOff();
       pianoSynth.allNotesOff();
       setCountdown(0);
     }
     return () => masteryTracker.setPlaybackState(false, 'wait');
-  }, [isPlaying, mode, song?.id]);
+  }, [isPlaying, mode, song?.id, isTargetHand]);
 
   // Process a user key press (from Casio LK-280 USB MIDI, mouse/touch, or QWERTY)
   const handleUserNoteOn = useCallback(
@@ -890,6 +905,7 @@ export default function FallingNotesStage({
       ctx.clip();
 
       const guideKeyMap = new Map();
+      let visibleNotesDrawn = 0;
 
       for (let i = 0; i < st.notes.length; i++) {
         const n = st.notes[i];
@@ -898,6 +914,7 @@ export default function FallingNotesStage({
 
         const keyGeo = layout.byMidi.get(n.pitch);
         if (!keyGeo) continue;
+        visibleNotesDrawn += 1;
 
         const isTarget = isTargetHand(n.hand, p.handMode);
         const stateVal = st.noteState[i];
@@ -1197,6 +1214,13 @@ export default function FallingNotesStage({
       }
 
       ctx.restore();
+
+      const timeStr = st.songTime.toFixed(2);
+      const visStr = String(visibleNotesDrawn);
+      const doneStr = st.completedFired ? '1' : '0';
+      if (canvas.dataset.songTime !== timeStr) canvas.dataset.songTime = timeStr;
+      if (canvas.dataset.visibleNotes !== visStr) canvas.dataset.visibleNotes = visStr;
+      if (canvas.dataset.completedFired !== doneStr) canvas.dataset.completedFired = doneStr;
     };
 
     rafId = requestAnimationFrame(tick);
