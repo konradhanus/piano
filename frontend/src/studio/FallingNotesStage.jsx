@@ -591,7 +591,9 @@ export default function FallingNotesStage({
         if (p.mode === 'wait') {
           let nextIdx = -1;
           for (let i = 0; i < st.notes.length; i++) {
-            if (st.noteState[i] === 0 && isTargetHand(st.notes[i].hand, p.handMode)) {
+            const cand = st.notes[i];
+            if (hasLoop && (cand.start < loopA - 0.04 || cand.start >= loopB - 0.04)) continue;
+            if (st.noteState[i] === 0 && isTargetHand(cand.hand, p.handMode)) {
               nextIdx = i;
               break;
             }
@@ -603,6 +605,7 @@ export default function FallingNotesStage({
             for (let j = nextIdx; j < st.notes.length; j++) {
               const cand = st.notes[j];
               if (cand.start - nextNote.start > 0.075) break;
+              if (hasLoop && cand.start >= loopB - 0.04) break;
               if (st.noteState[j] === 0 && isTargetHand(cand.hand, p.handMode)) {
                 cluster.push(j);
               }
@@ -641,8 +644,11 @@ export default function FallingNotesStage({
           st.autoPlayed.clear();
           st.lastBeatIndex = -999;
           for (let i = 0; i < st.notes.length; i++) {
-            if (st.notes[i].start >= loopA - 0.02 && st.notes[i].start <= loopB + 0.05) {
+            const ns = st.notes[i].start;
+            if (ns >= loopA - 0.04 && ns < loopB - 0.04) {
               st.noteState[i] = 0;
+            } else if (ns < loopA - 0.04) {
+              st.noteState[i] = 3;
             }
           }
           casioMidi.allLightsOff();

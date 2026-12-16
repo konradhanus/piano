@@ -23,6 +23,13 @@ import {
   detectWeakSpotRange,
   evaluateLoopDdaStep,
 } from '../retention/practiceDdaEngine.js';
+import {
+  DRILL_BAR_SIZES,
+  DRILL_REP_TARGETS,
+  computeSongBarBlocks,
+  findBarBlockIndex,
+  getDrillCountdownState,
+} from '../retention/barDrillEngine.js';
 import { rankRecommendedSongs } from '../retention/recommenderBandit.js';
 
 export default function StudioView({
@@ -79,12 +86,23 @@ export default function StudioView({
   const [rearranging, setRearranging] = useState(false);
   const [mistakeEvents, setMistakeEvents] = useState([]);
   const [autoTempoFlow, setAutoTempoFlow] = useState(false);
+  const [barsPerDrill, setBarsPerDrill] = useState(2);
+  const [drillBlockIdx, setDrillBlockIdx] = useState(null);
+  const [loopTargetPasses, setLoopTargetPasses] = useState(5);
+  const [loopPassesDone, setLoopPassesDone] = useState(0);
   const toolsRef = useRef(null);
+
+  const barBlocks = useMemo(
+    () => computeSongBarBlocks(song, barsPerDrill),
+    [song, barsPerDrill]
+  );
 
   // Reset local studio state when song or lesson changes
   useEffect(() => {
     setIsPlaying(false);
     setLoopRange({ a: null, b: null });
+    setDrillBlockIdx(null);
+    setLoopPassesDone(0);
     setCurrentTime(0);
     setDuration(song?.duration || 1);
     setCompletion(null);
@@ -315,6 +333,14 @@ export default function StudioView({
 
   const handleLoopPassComplete = useCallback(
     (passStats) => {
+      setLoopPassesDone((prev) => {
+        const next = prev + 1;
+        if (next === loopTargetPasses) {
+          pianoSynth.playRewardChime('ramp');
+        }
+        return next;
+      });
+
       if (!autoTempoFlow) return;
       const step = evaluateLoopDdaStep({
         currentTempo: tempoScale,
@@ -339,7 +365,93 @@ export default function StudioView({
         launchConfetti({ count: 70 });
       }
     },
-    [autoTempoFlow, tempoScale, rewards, onRewardsUpdated]
+    [autoTempoFlow, loopTargetPasses, tempoScale, rewards, onRewardsUpdated]
+  );
+
+  const hasActiveLoop =
+    loopRange.a !== null && loopRange.b !== null && loopRange.b > loopRange.a + 0.5;
+  const activeBarBlock =
+    drillBlockIdx !== null && barBlocks[drillBlockIdx] ? barBlocks[drillBlockIdx] : null;
+  const drillCountdown = useMemo(
+    () => getDrillCountdownState(loopPassesDone, loopTargetPasses),
+    [loopPassesDone, loopTargetPasses]
+  );
+
+  const handleStartBarDrill = useCallback(
+    (explicitIdx = null, explicitBlocks = null) => {
+      const list = explicitBlocks || barBlocks;
+      if (!list || list.length === 0) return;
+      const idx =
+        explicitIdx !== null
+          ? Math.max(0, Math.min(list.length - 1, explicitIdx))
+          : findBarBlockIndex(list, currentTime);
+      const blk = list[idx];
+      if (!blk) return;
+      pianoSynth.unlock();
+      setCompletion(null);
+      setDrillBlockIdx(idx);
+      setLoopRange({ a: blk.a, b: blk.b });
+      setLoopPassesDone(0);
+      setCurrentTime(blk.a);
+      setSeekState((s) => ({ version: s.version + 1, sec: blk.a }));
+      setIsPlaying(true);
+    },
+    [barBlocks, currentTime]
+  );
+
+  const handleClearLoop = useCallback(
+    (continueFrom = null) => {
+      setLoopRange({ a: null, b: null });
+      setDrillBlockIdx(null);
+      setLoopPassesDone(0);
+      setAutoTempoFlow(false);
+      if (typeof continueFrom === 'number') {
+        const clamped = Math.max(0, Math.min(duration || 1, continueFrom));
+        setCurrentTime(clamped);
+        setSeekState((s) => ({ version: s.version + 1, sec: clamped }));
+        setIsPlaying(true);
+      }
+    },
+    [duration]
+  );
+
+  const handleToggleBarDrill = useCallback(() => {
+    if (hasActiveLoop) {
+      handleClearLoop();
+    } else {
+      handleStartBarDrill();
+    }
+  }, [hasActiveLoop, handleClearLoop, handleStartBarDrill]);
+
+  const handlePrevDrill = useCallback(() => {
+    if (drillBlockIdx !== null && drillBlockIdx > 0) {
+      handleStartBarDrill(drillBlockIdx - 1);
+    }
+  }, [drillBlockIdx, handleStartBarDrill]);
+
+  const handleAdvanceDrill = useCallback(() => {
+    if (drillBlockIdx !== null && drillBlockIdx + 1 < barBlocks.length) {
+      handleStartBarDrill(drillBlockIdx + 1);
+      return;
+    }
+    if (drillBlockIdx === null && loopRange.b !== null && loopRange.b < (duration || 0) - 1.2) {
+      handleClearLoop(loopRange.b);
+      return;
+    }
+    handleClearLoop(0);
+  }, [drillBlockIdx, barBlocks.length, loopRange.b, duration, handleStartBarDrill, handleClearLoop]);
+
+  const handleChangeBarsPerDrill = useCallback(
+    (nextSize) => {
+      setBarsPerDrill(nextSize);
+      if (hasActiveLoop) {
+        const nextBlocks = computeSongBarBlocks(song, nextSize);
+        const targetTime = activeBarBlock ? activeBarBlock.a + 0.1 : currentTime;
+        const nextIdx = findBarBlockIndex(nextBlocks, targetTime);
+        handleStartBarDrill(nextIdx, nextBlocks);
+      }
+    },
+    [hasActiveLoop, song, activeBarBlock, currentTime, handleStartBarDrill]
   );
 
   const timelineMistakeTicks = useMemo(
@@ -363,6 +475,8 @@ export default function StudioView({
     if (!spot) return;
     pianoSynth.unlock();
     setCompletion(null);
+    setDrillBlockIdx(null);
+    setLoopPassesDone(0);
     setLoopRange({ a: spot.a, b: spot.b });
     setTempoScale(spot.recommendedTempo || 0.7);
     setAutoTempoFlow(true);
@@ -382,6 +496,8 @@ export default function StudioView({
   };
 
   const handleSetLoopA = () => {
+    setDrillBlockIdx(null);
+    setLoopPassesDone(0);
     setLoopRange((prev) => ({
       a: Number(currentTime.toFixed(2)),
       b: prev.b !== null && prev.b > currentTime + 0.6 ? prev.b : null,
@@ -389,6 +505,8 @@ export default function StudioView({
   };
 
   const handleSetLoopB = () => {
+    setDrillBlockIdx(null);
+    setLoopPassesDone(0);
     setLoopRange((prev) => {
       const aVal = prev.a !== null ? prev.a : 0;
       if (currentTime <= aVal + 0.6) return prev;
@@ -534,6 +652,111 @@ export default function StudioView({
           )}
         </div>
 
+        {/* Live Bar-Drill Repetition Countdown HUD (top-right inside stage when training bars/loops) */}
+        {hasActiveLoop && (
+          <div
+            className={`drill-hud ${drillCountdown.completed ? 'drill-hud--done' : ''}`}
+            role="region"
+            aria-label="Licznik powtórzeń trenowanych taktów"
+          >
+            <div className="drill-hud__top">
+              <div className="drill-hud__title-wrap">
+                <span className="drill-hud__bars">
+                  {activeBarBlock
+                    ? `${activeBarBlock.label} z ${activeBarBlock.totalBars}`
+                    : `Fragment ${formatTime(loopRange.a)}–${formatTime(loopRange.b)}`}
+                </span>
+                <span className="drill-hud__status">{drillCountdown.statusText}</span>
+              </div>
+
+              <div className="drill-hud__pips" aria-hidden="true">
+                {Array.from({ length: drillCountdown.target }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`drill-hud__pip ${
+                      i < drillCountdown.done
+                        ? drillCountdown.completed
+                          ? 'drill-hud__pip--done'
+                          : 'drill-hud__pip--hit'
+                        : ''
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="drill-hud__controls">
+              <div className="drill-hud__config">
+                <span className="drill-hud__cfg-lbl">Cel</span>
+                {DRILL_REP_TARGETS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`drill-hud__chip ${loopTargetPasses === n ? 'drill-hud__chip--on' : ''}`}
+                    onClick={() => setLoopTargetPasses(n)}
+                  >
+                    {n}×
+                  </button>
+                ))}
+                {activeBarBlock && (
+                  <>
+                    <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+                    {DRILL_BAR_SIZES.map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        className={`drill-hud__chip ${barsPerDrill === sz ? 'drill-hud__chip--on' : ''}`}
+                        onClick={() => handleChangeBarsPerDrill(sz)}
+                        title={`Ćwicz po ${sz} ${sz === 1 ? 'takt' : 'takty'}`}
+                      >
+                        {sz}t
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+
+              <div className="drill-hud__actions">
+                {activeBarBlock && (
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    style={{ padding: '4px 9px' }}
+                    disabled={drillBlockIdx === 0}
+                    onClick={handlePrevDrill}
+                    title="Poprzednie takty"
+                    aria-label="Poprzednie takty"
+                  >
+                    ←
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`btn btn--sm ${drillCountdown.completed ? 'btn--primary' : ''}`}
+                  style={{ padding: '4px 12px' }}
+                  onClick={handleAdvanceDrill}
+                >
+                  {activeBarBlock && drillBlockIdx + 1 < barBlocks.length
+                    ? 'Przejdź dalej →'
+                    : drillBlockIdx === null && loopRange.b < (duration || 0) - 1.2
+                    ? 'Graj dalej →'
+                    : 'Zagraj całość →'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  style={{ padding: '4px 7px' }}
+                  onClick={() => handleClearLoop()}
+                  title="Zakończ pętlę taktów"
+                  aria-label="Zakończ pętlę taktów"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <FallingNotesStage
           song={song}
           mode={mode}
@@ -569,6 +792,22 @@ export default function StudioView({
             <hr className="hrule" />
 
             <div className="tools-popover__row">
+              <span>Trening taktów (pętla)</span>
+              <div className="tools-popover__loop-actions">
+                <button
+                  type="button"
+                  className={`tools-popover__mini-btn ${activeBarBlock ? 'tools-popover__mini-btn--on' : ''}`}
+                  onClick={() => {
+                    handleToggleBarDrill();
+                    setToolsOpen(false);
+                  }}
+                >
+                  {activeBarBlock ? `${activeBarBlock.label} (${loopPassesDone}/${loopTargetPasses})` : 'Trenuj takty'}
+                </button>
+              </div>
+            </div>
+
+            <div className="tools-popover__row">
               <span>Pętla fragmentu A–B</span>
               <div className="tools-popover__loop-actions">
                 {loopRange.a !== null && loopRange.b !== null ? (
@@ -579,10 +818,7 @@ export default function StudioView({
                     <button
                       type="button"
                       className="tools-popover__mini-btn"
-                      onClick={() => {
-                        setLoopRange({ a: null, b: null });
-                        setAutoTempoFlow(false);
-                      }}
+                      onClick={() => handleClearLoop()}
                       title="Wyczyść pętlę"
                     >
                       ×
@@ -822,7 +1058,7 @@ export default function StudioView({
               step={0.05}
               className="atelier-range"
               style={{
-                width: 100,
+                width: 82,
                 background: `linear-gradient(to right, var(--at-brass) ${Math.round(((tempoScale - 0.35) / 1.05) * 100)}%, var(--at-active) ${Math.round(((tempoScale - 0.35) / 1.05) * 100)}%)`,
               }}
               value={tempoScale}
@@ -832,6 +1068,19 @@ export default function StudioView({
               {Math.round(tempoScale * 100)}% &nbsp;{effBpm} BPM
             </span>
             <span className="vrule" style={{ height: 18 }} aria-hidden="true" />
+            <button
+              type="button"
+              className={`btn btn--sm ${hasActiveLoop ? 'btn--active-tool' : ''}`}
+              aria-pressed={hasActiveLoop}
+              onClick={handleToggleBarDrill}
+              title="Trenuj wybrane takty w pętli z odliczaniem powtórzeń"
+            >
+              {hasActiveLoop
+                ? activeBarBlock
+                  ? `${activeBarBlock.label} (${loopPassesDone}/${loopTargetPasses})`
+                  : `Pętla (${loopPassesDone}/${loopTargetPasses})`
+                : 'Takty'}
+            </button>
             <button
               type="button"
               className={`btn btn--sm ${toolsOpen ? 'btn--active-tool' : ''}`}

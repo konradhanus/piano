@@ -1,5 +1,5 @@
 {
-  "0": "server.py",
+  "0": "transcriber.py",
   "1": "Q: Odkrywaj Reels feed showing peeking previous and next cards above and below",
   "2": "Turn 12: i dodaj mi otwor różowa pantera i inne bardzo znane utowry",
   "3": "masteryTracker.js",
@@ -34,8 +34,11 @@
   "38": "Q: Odkrywaj Instagram/TikTok infinite-scroll Reels feed with real-time recommendation algorithm",
   "39": "Turn 11: i dodaj mi otwor różowa pantera i inne bardzo znane utowry",
   "40": "CourseView.jsx",
+  "41": "server.py",
+  "42": "_run_upload_job",
+  "43": "Q: Bar-drill repetition countdown HUD and Przejdź dalej bar stepping in Studio",
   "44": "Turn 13: zrob mi taka zakladke jak jest na instagramie ze infinitive scrollingiem gdzie pojawiaja s",
   "46": "Turn 15: ale zrób tak zeby były widoczne i góry i nadole poprzednie i nastepny post /utwor na tej s",
-  "47": "Turn 5: wyslij ja n serwer",
-  "48": "Turn 8: wyslij te wszystkie zmainy na serwer"
+  "47": "Turn 16: daj mi taka opcje ze jak gram to mogde dac prawa lewa reka obie rece albo prawa z tym ze l",
+  "49": "Turn 9: ale teraz klaiwysz nie widać zrób tak zeby było też je widać i to popraw"
 }

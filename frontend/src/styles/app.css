@@ -707,6 +707,136 @@
   color: var(--at-steel);
 }
 
+/* Live Bar-Drill Repetition Countdown HUD (top-right inside stage when training bars) */
+.drill-hud {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-3);
+  background: rgba(27, 25, 22, 0.94);
+  border: 1px solid var(--at-edge);
+  box-shadow: 0 12px 30px rgba(13, 12, 10, 0.56);
+  max-width: calc(100% - 40px);
+}
+
+.drill-hud--done {
+  border-color: var(--at-sage);
+}
+
+.drill-hud__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.drill-hud__title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.drill-hud__bars {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--at-ivory);
+  white-space: nowrap;
+}
+
+.drill-hud__status {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--at-brass);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.drill-hud--done .drill-hud__status {
+  color: var(--at-sage);
+}
+
+.drill-hud__pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.drill-hud__pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--at-edge);
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.drill-hud__pip--hit {
+  background: var(--at-brass);
+}
+
+.drill-hud__pip--done {
+  background: var(--at-sage);
+}
+
+.drill-hud__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--at-rule);
+  flex-wrap: wrap;
+}
+
+.drill-hud__config {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.drill-hud__cfg-lbl {
+  font-size: 11px;
+  color: var(--at-muted);
+  margin-right: 2px;
+}
+
+.drill-hud__chip {
+  border: 1px solid var(--at-rule);
+  background: transparent;
+  color: var(--at-felt);
+  border-radius: var(--radius-1);
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.drill-hud__chip:hover {
+  color: var(--at-ivory);
+  border-color: var(--at-edge-hi);
+}
+
+.drill-hud__chip--on {
+  background: var(--at-active);
+  border-color: var(--at-brass);
+  color: var(--at-ivory);
+  font-weight: 700;
+}
+
+.drill-hud__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* Floating Tools Popover Sheet (anchored inside stage bottom-right above keyboard) */
 .tools-popover {
   position: absolute;
@@ -872,7 +1002,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -880,12 +1010,17 @@
 .transport-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .transport-right {
-  gap: 16px;
+  gap: 10px;
+}
+
+.transport-bar .seg-btn {
+  padding: 5px 10px;
+  font-size: 12.5px;
 }
 
 .tempo-readout {
@@ -894,20 +1029,15 @@
   font-weight: 700;
   color: var(--at-ivory);
   white-space: nowrap;
-  min-width: 96px;
+  min-width: 88px;
 }
 
 @media (max-width: 1360px) {
   .transport-bar {
-    padding: 10px 16px 12px;
-  }
-  .transport-controls,
-  .transport-left,
-  .transport-right {
-    gap: 8px;
+    padding: 10px 14px 12px;
   }
   .transport-bar .seg-btn {
-    padding: 6px 9px;
+    padding: 5px 8px;
     font-size: 12px;
   }
 }
