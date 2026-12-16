@@ -2715,7 +2715,8 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--at-ebony);
-  --reel-square: clamp(300px, min(580px, calc(100dvh - var(--topbar-h) - 240px), calc(100vw - 128px)), 610px);
+  --reel-stage-h: clamp(275px, min(500px, calc(100dvh - var(--topbar-h) - 390px)), 500px);
+  --reel-w: clamp(420px, min(520px, calc(100vw - 128px)), 520px);
 }
 
 .reels-topbar {
@@ -2857,27 +2858,47 @@
   justify-content: flex-end;
 }
 
-/* Vertical Snap-Scroll Feed Container */
+/* Vertical Snap-Scroll Feed Container (shows previous card peeking above & next card peeking below) */
 .reels-scroller {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   scroll-snap-type: y mandatory;
   scroll-behavior: smooth;
+  padding: 20px 0 140px;
   scrollbar-width: thin;
   scrollbar-color: var(--at-edge) transparent;
 }
 
 .reel-slide {
-  height: 100%;
-  min-height: 100%;
   scroll-snap-align: center;
   scroll-snap-stop: always;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px 20px;
+  padding: 10px 20px;
   box-sizing: border-box;
+  opacity: 0.48;
+  transform: scale(0.955);
+  transition: opacity 0.24s ease, transform 0.24s var(--ease-out);
+}
+
+.reel-slide:hover:not(.reel-slide--active) {
+  opacity: 0.72;
+}
+
+.reel-slide--active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.reel-slide:not(.reel-slide--active) .reel-card {
+  cursor: pointer;
+}
+
+.reel-slide:not(.reel-slide--active) .reel-rail {
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 .reel-stage-row {
@@ -2890,7 +2911,7 @@
 
 /* Instagram-Style Square Concert Card */
 .reel-card {
-  width: var(--reel-square);
+  width: var(--reel-w);
   max-width: calc(100vw - 96px);
   background: var(--at-walnut);
   border: 1px solid var(--at-rule);
@@ -2935,7 +2956,7 @@
 .reel-card__square {
   position: relative;
   width: 100%;
-  height: var(--reel-square);
+  height: var(--reel-stage-h);
   background: var(--at-stage);
   overflow: hidden;
 }
@@ -3219,7 +3240,8 @@
     align-items: stretch;
   }
   .reels-shell {
-    --reel-square: min(calc(100vw - 28px), calc(100dvh - var(--topbar-h) - 290px));
+    --reel-w: calc(100vw - 28px);
+    --reel-stage-h: min(calc(100vw - 28px), calc(100dvh - var(--topbar-h) - 340px));
   }
   .reel-stage-row {
     flex-direction: column;

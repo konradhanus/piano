@@ -150,42 +150,61 @@ export default function ReelsFeedView({
     }
   }, [activeIndex, items, songs, progress, fsrsCards, favorites, songPracticeSeconds, glickoRating, feedMode, sessionSeed]);
 
-  // Observe which snap-scroll slide is currently centered in viewport
+  // Track whichever card is closest to the vertical center of the scroll viewport
+  // (works reliably even when 3 cards — previous peek, active card, next peek — are visible at once)
   useEffect(() => {
     const root = scrollerRef.current;
     if (!root || items.length === 0) return;
 
+    let rafLock = 0;
+    const syncCenteredCard = () => {
+      rafLock = 0;
+      const rootRect = root.getBoundingClientRect();
+      const centerY = rootRect.top + rootRect.height * 0.5;
+      let bestIdx = 0;
+      let bestDist = Infinity;
+
+      slideRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const elCenter = r.top + r.height * 0.5;
+        const dist = Math.abs(elCenter - centerY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = idx;
+        }
+      });
+
+      setActiveIndex((prev) => {
+        if (prev !== bestIdx) {
+          setActiveProgress(0);
+          setActiveLoops(0);
+        }
+        return bestIdx;
+      });
+    };
+
+    const onScroll = () => {
+      if (!rafLock) {
+        rafLock = requestAnimationFrame(syncCenteredCard);
+      }
+    };
+
+    root.addEventListener('scroll', onScroll, { passive: true });
     const observer = new IntersectionObserver(
-      (entries) => {
-        let bestIdx = -1;
-        let bestRatio = 0;
-        for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio > bestRatio) {
-            const idx = Number(entry.target.getAttribute('data-reel-index'));
-            if (Number.isInteger(idx)) {
-              bestRatio = entry.intersectionRatio;
-              bestIdx = idx;
-            }
-          }
-        }
-        if (bestIdx >= 0 && bestRatio >= 0.55) {
-          setActiveIndex((prev) => {
-            if (prev !== bestIdx) {
-              setActiveProgress(0);
-              setActiveLoops(0);
-            }
-            return bestIdx;
-          });
-        }
-      },
-      { root, threshold: [0.55, 0.75, 0.9] }
+      () => onScroll(),
+      { root, rootMargin: '-35% 0px -35% 0px', threshold: [0, 0.5] }
     );
 
     slideRefs.current.forEach((el) => {
       if (el) observer.observe(el);
     });
 
-    return () => observer.disconnect();
+    return () => {
+      root.removeEventListener('scroll', onScroll);
+      observer.disconnect();
+      if (rafLock) cancelAnimationFrame(rafLock);
+    };
   }, [items.length]);
 
   const scrollToIndex = useCallback(
@@ -378,7 +397,7 @@ export default function ReelsFeedView({
         {items.map((item, idx) => {
           const s = item.song;
           const isActive = idx === activeIndex;
-          const isNear = Math.abs(idx - activeIndex) <= 1;
+          const isNear = Math.abs(idx - activeIndex) <= 2;
           const isFav = favoriteSet.has(s.id);
           const sc = songScores[s.id];
           const fsrsCard = fsrsCards[`song:${s.id}`];
@@ -398,7 +417,17 @@ export default function ReelsFeedView({
             >
               <div className="reel-stage-row">
                 {/* Main Instagram-Style Square Card */}
-                <div className="reel-card">
+                <div
+                  className="reel-card"
+                  onClick={
+                    !isActive
+                      ? () => {
+                          handleUnlockAudio();
+                          scrollToIndex(idx);
+                        }
+                      : undefined
+                  }
+                >
                   {/* Top Editorial Strip */}
                   <div className="reel-card__head">
                     <span className={`reel-reason ${item.slotKind === 'explore' ? 'reel-reason--explore' : ''}`}>
