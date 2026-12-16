@@ -9,6 +9,26 @@
 
 export const RESTART_LEAD_IN_SEC = -0.9;
 export const DEFAULT_LOOKAHEAD_VISIBLE_SEC = 3.2;
+export const SUMMARY_SPLIT_MIDI = 60; // Middle C (C4): left (<60) replays, right (>=60) advances
+
+/**
+ * Resolve hands-free piano-key action on the Session Completion Summary overlay:
+ *  - Any key to the LEFT of Middle C (pitch < 60, C2–H3 / QWERTY Z–M) -> 'restart'
+ *  - Middle C or any key to the RIGHT (pitch >= 60, C4–C7 / QWERTY Q–P) -> 'next_lesson' or 'next_song'
+ */
+export function resolveSummaryKeyAction({
+  pitch,
+  hasNextLesson = false,
+  hasNextSong = false,
+  splitMidi = SUMMARY_SPLIT_MIDI,
+} = {}) {
+  const midi = Number(pitch);
+  if (!Number.isFinite(midi)) return 'restart';
+  if (midi < splitMidi) return 'restart';
+  if (hasNextLesson) return 'next_lesson';
+  if (hasNextSong) return 'next_song';
+  return 'restart';
+}
 
 /**
  * Determine whether pressing Play / Space should restart the song from 0:00 instead of

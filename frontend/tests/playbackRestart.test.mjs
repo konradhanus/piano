@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { CURATED_SONGS } from '../src/data/songs.js';
 import {
   RESTART_LEAD_IN_SEC,
+  SUMMARY_SPLIT_MIDI,
   shouldRestartFromBeginning,
   resolveSpaceKeyAction,
+  resolveSummaryKeyAction,
   needsEngineRewindOnPlay,
   computeRestartSongTime,
   resetEngineForRestart,
@@ -180,4 +182,38 @@ test('All 202 curated songs have visible falling notes immediately after post-co
       `${song.id}: MUST have visible falling notes right after Space restart (got ${visibleAfterRestart} at t=${restartedAt}, firstNote=${notes[0]?.start}, leadIn=${RESTART_LEAD_IN_SEC})`
     );
   }
+});
+
+test('Completion summary keyboard split: LEFT of Middle C (<60) replays, RIGHT (>=60) starts next lesson or song', () => {
+  assert.equal(SUMMARY_SPLIT_MIDI, 60);
+
+  // Any key left of C4 (C2=36, C3=48, B3=59) ALWAYS replays
+  for (const pitch of [36, 48, 55, 59]) {
+    assert.equal(
+      resolveSummaryKeyAction({ pitch, hasNextLesson: true, hasNextSong: true }),
+      'restart',
+      `Pitch ${pitch} (< 60) must replay`
+    );
+  }
+
+  // Middle C (60) or any key right of C4 (61, 64, 72, 96) launches next lesson if in a lesson
+  for (const pitch of [60, 61, 64, 72, 96]) {
+    assert.equal(
+      resolveSummaryKeyAction({ pitch, hasNextLesson: true, hasNextSong: true }),
+      'next_lesson',
+      `Pitch ${pitch} (>= 60) must advance to next lesson`
+    );
+  }
+
+  // When playing a standalone repertoire song (no nextLesson), right half advances to next song
+  assert.equal(
+    resolveSummaryKeyAction({ pitch: 67, hasNextLesson: false, hasNextSong: true }),
+    'next_song'
+  );
+
+  // Fallback when neither next lesson nor next song exists
+  assert.equal(
+    resolveSummaryKeyAction({ pitch: 67, hasNextLesson: false, hasNextSong: false }),
+    'restart'
+  );
 });

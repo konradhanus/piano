@@ -6,7 +6,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import FallingNotesStage from '../studio/FallingNotesStage.jsx';
 import {
+  SUMMARY_SPLIT_MIDI,
   resolveSpaceKeyAction,
+  resolveSummaryKeyAction,
   shouldAutoStartLessonOnKey,
 } from '../studio/playbackState.js';
 import { getActiveLessonCue } from '../data/course.js';
@@ -278,7 +280,7 @@ export default function StudioView({
           document.activeElement.blur();
         }
         handleTogglePlay();
-      } else if (e.code === 'KeyR') {
+      } else if (e.code === 'KeyR' && !playbackSnapshotRef.current.isCompletionOpen) {
         e.preventDefault();
         handleRestart();
       }
@@ -287,32 +289,55 @@ export default function StudioView({
     return () => window.removeEventListener('keydown', onKey);
   }, [handleTogglePlay, handleRestart]);
 
-  // When the Session Summary modal is open, pressing ANY piano note (Casio USB MIDI or QWERTY piano key)
-  // immediately closes the summary and restarts the same song from the beginning!
+  // Keep live targets for right-hand summary advance (next lesson or top recommended song)
+  const summaryNextTargetRef = useRef({ nextLesson: null, nextSong: null, onSelectLesson: null, onSelectSong: null });
+
+  // When the Session Summary modal is open:
+  //  - Any key LEFT of Middle C (C4, MIDI < 60, e.g. C2–H3 / QWERTY Z–M) replays the current lesson/song.
+  //  - Middle C or any key RIGHT of center (MIDI >= 60, e.g. C4–C7 / QWERTY Q–P) starts the NEXT lesson (or next song)!
   useEffect(() => {
     if (!completion) return undefined;
     const shownAt = performance.now();
     const GRACE_MS = 850; // protect against trailing fingers from the song's final chord
-    let restarted = false;
+    let acted = false;
 
-    const triggerOnce = () => {
-      if (restarted) return;
+    const triggerPitchAction = (pitch) => {
+      if (acted) return;
       if (performance.now() - shownAt < GRACE_MS) return;
-      restarted = true;
-      handleRestart();
+      acted = true;
+      const targets = summaryNextTargetRef.current;
+      const action = resolveSummaryKeyAction({
+        pitch,
+        hasNextLesson: Boolean(targets.nextLesson && targets.onSelectLesson),
+        hasNextSong: Boolean(targets.nextSong && targets.onSelectSong),
+        splitMidi: SUMMARY_SPLIT_MIDI,
+      });
+
+      if (action === 'next_lesson' && targets.nextLesson && targets.onSelectLesson) {
+        pianoSynth.unlock();
+        setCompletion(null);
+        targets.onSelectLesson(targets.nextLesson);
+      } else if (action === 'next_song' && targets.nextSong && targets.onSelectSong) {
+        pianoSynth.unlock();
+        setCompletion(null);
+        targets.onSelectSong(targets.nextSong);
+      } else {
+        handleRestart();
+      }
     };
 
     const unsubMidi = casioMidi.onNote((ev) => {
-      if (ev.type === 'noteon') triggerOnce();
+      if (ev.type === 'noteon') triggerPitchAction(ev.pitch);
     });
 
     const onKeyDown = (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (QWERTY_TO_MIDI[e.code] !== undefined) {
+      const midi = QWERTY_TO_MIDI[e.code];
+      if (midi !== undefined) {
         e.preventDefault();
-        triggerOnce();
+        triggerPitchAction(midi);
       }
     };
 
@@ -676,6 +701,14 @@ export default function StudioView({
     },
     [onSelectSong]
   );
+
+  const primaryNextCarouselSong = carouselData.items[0]?.song || null;
+  summaryNextTargetRef.current = {
+    nextLesson,
+    nextSong: primaryNextCarouselSong,
+    onSelectLesson,
+    onSelectSong,
+  };
 
   const handlePracticeWeakSpot = useCallback((spot) => {
     if (!spot) return;
@@ -1560,9 +1593,6 @@ export default function StudioView({
                       Zagraj ponownie
                     </button>
                   )}
-                  <span className="summary-piano-hint">
-                    lub naciśnij dowolną nutę na pianinie, aby zagrać ponownie
-                  </span>
                 </div>
 
                 <div className="summary-actions__right">
@@ -1592,6 +1622,23 @@ export default function StudioView({
                     </button>
                   )}
                 </div>
+              </div>
+
+              <div className="summary-piano-split" data-testid="summary-keyboard-split-hint">
+                <span className="summary-piano-split__left">
+                  ← Lewa strona klawiatury (poniżej C4 / Z–M): <strong>Zagraj ponownie</strong>
+                </span>
+                <span className="summary-piano-split__sep" aria-hidden="true">|</span>
+                <span className="summary-piano-split__right">
+                  Prawa strona klawiatury (od C4 / Q–P):{' '}
+                  <strong>
+                    {nextLesson
+                      ? `Następna lekcja (${nextLesson.title}) →`
+                      : primaryNextCarouselSong
+                      ? `Następny utwór (${primaryNextCarouselSong.title}) →`
+                      : 'Zagraj ponownie'}
+                  </strong>
+                </span>
               </div>
 
               {/* Bottom In-Screen Carousel: Favorites/Frequent + Tailored Proposals */}
