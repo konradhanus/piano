@@ -90,7 +90,23 @@ export default function StudioView({
   const [drillBlockIdx, setDrillBlockIdx] = useState(null);
   const [loopTargetPasses, setLoopTargetPasses] = useState(5);
   const [loopPassesDone, setLoopPassesDone] = useState(0);
+  const [autoAdvanceDrill, setAutoAdvanceDrill] = useState(true);
+  const [drillBanner, setDrillBanner] = useState('');
+  const loopPassesRef = useRef(0);
+  const drillBannerTimerRef = useRef(null);
   const toolsRef = useRef(null);
+
+  const showDrillBanner = useCallback((msg) => {
+    setDrillBanner(msg);
+    if (drillBannerTimerRef.current) clearTimeout(drillBannerTimerRef.current);
+    drillBannerTimerRef.current = setTimeout(() => setDrillBanner(''), 3400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (drillBannerTimerRef.current) clearTimeout(drillBannerTimerRef.current);
+    };
+  }, []);
 
   const barBlocks = useMemo(
     () => computeSongBarBlocks(song, barsPerDrill),
@@ -102,7 +118,9 @@ export default function StudioView({
     setIsPlaying(false);
     setLoopRange({ a: null, b: null });
     setDrillBlockIdx(null);
+    loopPassesRef.current = 0;
     setLoopPassesDone(0);
+    setDrillBanner('');
     setCurrentTime(0);
     setDuration(song?.duration || 1);
     setCompletion(null);
@@ -367,43 +385,6 @@ export default function StudioView({
     ]
   );
 
-  const handleLoopPassComplete = useCallback(
-    (passStats) => {
-      setLoopPassesDone((prev) => {
-        const next = prev + 1;
-        if (next === loopTargetPasses) {
-          pianoSynth.playRewardChime('ramp');
-        }
-        return next;
-      });
-
-      if (!autoTempoFlow) return;
-      const step = evaluateLoopDdaStep({
-        currentTempo: tempoScale,
-        hits: passStats.hits,
-        missed: passStats.missed,
-        wrong: passStats.wrong,
-        targetTempo: 1.0,
-      });
-      if (step.nextTempo !== tempoScale) {
-        setTempoScale(step.nextTempo);
-      }
-      if (step.action === 'ramp_up') {
-        pianoSynth.playRewardChime('ramp');
-      }
-      if (step.reachedTarget && rewards) {
-        const badgeRoll = rollMysteryDrop(rewards, {
-          todayKey: getTodayKey(),
-          accuracyPct: 0,
-          flowRampCompleted: true,
-        });
-        onRewardsUpdated?.(badgeRoll.state);
-        launchConfetti({ count: 70 });
-      }
-    },
-    [autoTempoFlow, loopTargetPasses, tempoScale, rewards, onRewardsUpdated]
-  );
-
   const hasActiveLoop =
     loopRange.a !== null && loopRange.b !== null && loopRange.b > loopRange.a + 0.5;
   const activeBarBlock =
@@ -427,6 +408,7 @@ export default function StudioView({
       setCompletion(null);
       setDrillBlockIdx(idx);
       setLoopRange({ a: blk.a, b: blk.b });
+      loopPassesRef.current = 0;
       setLoopPassesDone(0);
       setCurrentTime(blk.a);
       setSeekState((s) => ({ version: s.version + 1, sec: blk.a }));
@@ -439,6 +421,7 @@ export default function StudioView({
     (continueFrom = null) => {
       setLoopRange({ a: null, b: null });
       setDrillBlockIdx(null);
+      loopPassesRef.current = 0;
       setLoopPassesDone(0);
       setAutoTempoFlow(false);
       if (typeof continueFrom === 'number') {
@@ -477,6 +460,76 @@ export default function StudioView({
     handleClearLoop(0);
   }, [drillBlockIdx, barBlocks.length, loopRange.b, duration, handleStartBarDrill, handleClearLoop]);
 
+  const handleLoopPassComplete = useCallback(
+    (passStats) => {
+      const nextDone = loopPassesRef.current + 1;
+      loopPassesRef.current = nextDone;
+      setLoopPassesDone(nextDone);
+
+      // Automatically advance to the next bar block once the target repetitions (e.g. 5/5) are completed!
+      if (autoAdvanceDrill && nextDone >= loopTargetPasses) {
+        pianoSynth.playRewardChime('ramp');
+        if (drillBlockIdx !== null && drillBlockIdx + 1 < barBlocks.length) {
+          const prevLabel = barBlocks[drillBlockIdx]?.label || 'Fragment';
+          const nextBlock = barBlocks[drillBlockIdx + 1];
+          showDrillBanner(`✓ ${prevLabel} zaliczone (${nextDone}/${loopTargetPasses}) → teraz ${nextBlock.label}`);
+          handleStartBarDrill(drillBlockIdx + 1);
+        } else if (drillBlockIdx === null && loopRange.b !== null && loopRange.b < (duration || 0) - 1.2) {
+          showDrillBanner(`✓ Fragment zaliczony (${nextDone}/${loopTargetPasses}) — gramy dalej`);
+          handleClearLoop(loopRange.b);
+        } else {
+          showDrillBanner('✓ Wszystkie takty zaliczone! Teraz zagraj cały utwór.');
+          launchConfetti({ count: 70 });
+          handleClearLoop(0);
+        }
+        return;
+      }
+
+      if (nextDone === loopTargetPasses) {
+        pianoSynth.playRewardChime('ramp');
+      }
+
+      if (!autoTempoFlow) return;
+      const step = evaluateLoopDdaStep({
+        currentTempo: tempoScale,
+        hits: passStats.hits,
+        missed: passStats.missed,
+        wrong: passStats.wrong,
+        targetTempo: 1.0,
+      });
+      if (step.nextTempo !== tempoScale) {
+        setTempoScale(step.nextTempo);
+      }
+      if (step.action === 'ramp_up') {
+        pianoSynth.playRewardChime('ramp');
+      }
+      if (step.reachedTarget && rewards) {
+        const badgeRoll = rollMysteryDrop(rewards, {
+          todayKey: getTodayKey(),
+          accuracyPct: 0,
+          flowRampCompleted: true,
+        });
+        onRewardsUpdated?.(badgeRoll.state);
+        launchConfetti({ count: 70 });
+      }
+    },
+    [
+      autoAdvanceDrill,
+      loopTargetPasses,
+      drillBlockIdx,
+      barBlocks,
+      loopRange.b,
+      duration,
+      showDrillBanner,
+      handleStartBarDrill,
+      handleClearLoop,
+      autoTempoFlow,
+      tempoScale,
+      rewards,
+      onRewardsUpdated,
+    ]
+  );
+
   const handleChangeBarsPerDrill = useCallback(
     (nextSize) => {
       setBarsPerDrill(nextSize);
@@ -512,6 +565,7 @@ export default function StudioView({
     pianoSynth.unlock();
     setCompletion(null);
     setDrillBlockIdx(null);
+    loopPassesRef.current = 0;
     setLoopPassesDone(0);
     setLoopRange({ a: spot.a, b: spot.b });
     setTempoScale(spot.recommendedTempo || 0.7);
@@ -533,6 +587,7 @@ export default function StudioView({
 
   const handleSetLoopA = () => {
     setDrillBlockIdx(null);
+    loopPassesRef.current = 0;
     setLoopPassesDone(0);
     setLoopRange((prev) => ({
       a: Number(currentTime.toFixed(2)),
@@ -542,6 +597,7 @@ export default function StudioView({
 
   const handleSetLoopB = () => {
     setDrillBlockIdx(null);
+    loopPassesRef.current = 0;
     setLoopPassesDone(0);
     setLoopRange((prev) => {
       const aVal = prev.a !== null ? prev.a : 0;
@@ -695,6 +751,11 @@ export default function StudioView({
             role="region"
             aria-label="Licznik powtórzeń trenowanych taktów"
           >
+            {drillBanner && (
+              <div className="drill-hud__banner" role="status" aria-live="polite">
+                {drillBanner}
+              </div>
+            )}
             <div className="drill-hud__top">
               <div className="drill-hud__title-wrap">
                 <span className="drill-hud__bars">
@@ -750,6 +811,16 @@ export default function StudioView({
                     ))}
                   </>
                 )}
+                <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+                <button
+                  type="button"
+                  className={`drill-hud__chip ${autoAdvanceDrill ? 'drill-hud__chip--auto' : ''}`}
+                  aria-pressed={autoAdvanceDrill}
+                  onClick={() => setAutoAdvanceDrill((v) => !v)}
+                  title="Automatycznie przejdź do następnego fragmentu po zaliczeniu celu powtórzeń"
+                >
+                  Auto-dalej
+                </button>
               </div>
 
               <div className="drill-hud__actions">
@@ -790,6 +861,12 @@ export default function StudioView({
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {!hasActiveLoop && drillBanner && (
+          <div className="drill-toast" role="status" aria-live="polite">
+            {drillBanner}
           </div>
         )}
 

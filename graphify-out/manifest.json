@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "frontend/src/styles/app.css": {
-    "mtime": 1797440142.7453566,
-    "seen": 1797440246.556197,
-    "ast_hash": "2e7c79daabc998c2be3797076a7e52f6",
+    "mtime": 1797441008.2789295,
+    "seen": 1797441087.1765954,
+    "ast_hash": "950f922c0ab65a881901a95fb8ca53ff",
     "semantic_hash": ""
   },
   "frontend/src/styles/base.css": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "frontend/src/views/StudioView.jsx": {
-    "mtime": 1797440197.6267946,
-    "seen": 1797440246.556197,
-    "ast_hash": "30a11682516a0dc53f8a050b77337210",
+    "mtime": 1797441007.968911,
+    "seen": 1797441087.1765954,
+    "ast_hash": "500bcb9e6b046ebceb6bc8fe3fc9a297",
     "semantic_hash": ""
   },
   "frontend/src/views/YouTubeView.jsx": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "graphify-out/memory/conv_20261216_9483b86c.md": {
-    "mtime": 1797434446.4250033,
-    "seen": 1797434449.6688786,
-    "ast_hash": "52f4fd0f82c45b611cfe6e7130e25735",
+    "mtime": 1797440362.7866268,
+    "seen": 1797440365.973753,
+    "ast_hash": "428a56d566ed392125a4b21c51a09fa3",
     "semantic_hash": ""
   },
   "graphify-out/memory/query_20261216_104711_9b8b323a_brand_rename__klawisz____piano_studio_across_entir.md": {
@@ -573,6 +573,12 @@
     "mtime": 1797440243.369755,
     "seen": 1797440246.556197,
     "ast_hash": "29e2f821a20a848cdad79a4013328340",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_171124_0860eae3_auto_advance_bar_drill_to_next_fragment_when_targe.md": {
+    "mtime": 1797441084.0078878,
+    "seen": 1797441087.1765954,
+    "ast_hash": "a788a1af18efc13dbedcf794ff2ce99c",
     "semantic_hash": ""
   }
 }
