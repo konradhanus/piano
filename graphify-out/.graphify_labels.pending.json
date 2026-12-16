@@ -1,5 +1,5 @@
 {
-  "0": "transcriber.py",
+  "0": "server.py",
   "1": "Q: Odkrywaj Reels feed showing peeking previous and next cards above and below",
   "2": "Turn 12: i dodaj mi otwor różowa pantera i inne bardzo znane utowry",
   "3": "masteryTracker.js",
@@ -27,18 +27,18 @@
   "31": "Q: Fix Studio piano keys clipped on HiDPI and laptop viewports",
   "32": "Turn 6: dodaj mi takie utwory marka grechuty jak dni ktorych nie znamy, jeden osiem l jak zapomien",
   "33": "Turn 10: ale zrób tak ze jak jest odsłuch to naciska te kalwisze na klawiaturze zeby dzwiek lecial",
-  "34": "Turn 4: wyslij ja n serwer",
+  "34": "Q: Restart same song from completion summary by pressing any piano note",
   "35": "Turn 7: a zrób tak zeby to pianino było na cała szerokosc ekranu jak sie gra a nie ze jest takie w",
   "36": "Q: Five Studio hand modes including single-hand with automatic opposite-hand accompaniment",
   "37": "Q: Add Pink Panther and 29 world film/piano hits (202 songs total)",
   "38": "Q: Odkrywaj Instagram/TikTok infinite-scroll Reels feed with real-time recommendation algorithm",
   "39": "Turn 11: i dodaj mi otwor różowa pantera i inne bardzo znane utowry",
   "40": "CourseView.jsx",
-  "41": "server.py",
-  "42": "_run_upload_job",
+  "41": "Turn 14: wyslij na serwer",
   "43": "Q: Bar-drill repetition countdown HUD and Przejdź dalej bar stepping in Studio",
   "44": "Turn 13: zrob mi taka zakladke jak jest na instagramie ze infinitive scrollingiem gdzie pojawiaja s",
   "46": "Turn 15: ale zrób tak zeby były widoczne i góry i nadole poprzednie i nastepny post /utwor na tej s",
   "47": "Turn 16: daj mi taka opcje ze jak gram to mogde dac prawa lewa reka obie rece albo prawa z tym ze l",
-  "49": "Turn 9: ale teraz klaiwysz nie widać zrób tak zeby było też je widać i to popraw"
+  "49": "Turn 9: ale teraz klaiwysz nie widać zrób tak zeby było też je widać i to popraw",
+  "51": "Turn 17: jak trenuje jakies takty to chce widziec ile jeszcze bede dany takt trenował niech bedzie"
 }

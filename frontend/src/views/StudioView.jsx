@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import FallingNotesStage from '../studio/FallingNotesStage.jsx';
-import { formatTime, midiToNoteName } from '../utils/musicTheory.js';
+import { QWERTY_TO_MIDI, formatTime, midiToNoteName } from '../utils/musicTheory.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { casioMidi } from '../midi/casioMidi.js';
 import { getTodayKey, recordPracticeResult } from '../utils/storage.js';
@@ -191,12 +191,48 @@ export default function StudioView({
     setIsPlaying((p) => !p);
   };
 
-  const handleRestart = () => {
+  const handleRestart = useCallback(() => {
     pianoSynth.unlock();
     setCompletion(null);
     setSeekState((s) => ({ version: s.version + 1, sec: 0 }));
     setIsPlaying(true);
-  };
+  }, []);
+
+  // When the Session Summary modal is open, pressing ANY piano note (Casio USB MIDI or QWERTY piano key)
+  // immediately closes the summary and restarts the same song from the beginning!
+  useEffect(() => {
+    if (!completion) return undefined;
+    const shownAt = performance.now();
+    const GRACE_MS = 850; // protect against trailing fingers from the song's final chord
+    let restarted = false;
+
+    const triggerOnce = () => {
+      if (restarted) return;
+      if (performance.now() - shownAt < GRACE_MS) return;
+      restarted = true;
+      handleRestart();
+    };
+
+    const unsubMidi = casioMidi.onNote((ev) => {
+      if (ev.type === 'noteon') triggerOnce();
+    });
+
+    const onKeyDown = (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (QWERTY_TO_MIDI[e.code] !== undefined) {
+        e.preventDefault();
+        triggerOnce();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      unsubMidi();
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [completion, handleRestart]);
 
   const handleSeek = (sec) => {
     const clamped = Math.max(0, Math.min(duration || 1, sec));
@@ -1244,6 +1280,10 @@ export default function StudioView({
                   Wróć do repertuaru
                 </button>
               )}
+            </div>
+
+            <div className="summary-piano-hint">
+              Naciśnij dowolną nutę na pianinie (Casio LK-280 lub klawisze Z–M, Q–P), aby od razu zagrać ten utwór ponownie.
             </div>
           </div>
         </div>
