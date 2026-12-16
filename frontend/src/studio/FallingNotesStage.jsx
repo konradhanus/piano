@@ -316,7 +316,20 @@ export default function FallingNotesStage({
       const now = performance.now();
 
       pianoSynth.unlock();
-      pianoSynth.noteOn(pitch, velocity);
+      const routeToKeyboard = casioMidi.shouldRoutePlaybackToKeyboard();
+      if (source === 'midi') {
+        // When user physically plays on their connected keyboard, avoid doubling sound on laptop speakers
+        if (!routeToKeyboard) {
+          pianoSynth.noteOn(pitch, velocity);
+        }
+      } else {
+        // Mouse click or QWERTY key press: route straight to connected keyboard if available, else laptop synth
+        if (routeToKeyboard) {
+          casioMidi.sendAudioNote(pitch, velocity, true);
+        } else {
+          pianoSynth.noteOn(pitch, velocity);
+        }
+      }
       masteryTracker.recordPlayActivity();
 
       // When user clicks on screen or types QWERTY while paused (or free-playing),
@@ -478,8 +491,13 @@ export default function FallingNotesStage({
     const p = propsRef.current;
     st.pressedPitches.delete(pitch);
     pianoSynth.noteOff(pitch);
-    if (source !== 'midi' && !p.isPlaying) {
-      casioMidi.lightKeyOff(pitch, pitch >= 60 ? 'right' : 'left', 160);
+    if (source !== 'midi') {
+      if (casioMidi.shouldRoutePlaybackToKeyboard()) {
+        casioMidi.sendAudioNote(pitch, 0, false);
+      }
+      if (!p.isPlaying) {
+        casioMidi.lightKeyOff(pitch, pitch >= 60 ? 'right' : 'left', 160);
+      }
     }
   }, []);
 
@@ -657,9 +675,19 @@ export default function FallingNotesStage({
           if (shouldAutoPlay && !st.autoPlayed.has(i) && st.songTime >= n.start && st.songTime <= n.start + 0.16) {
             st.autoPlayed.add(i);
             const scaledDur = Math.max(0.08, n.duration / (p.tempoScale || 1.0));
-            pianoSynth.noteOn(n.pitch, Math.round((n.velocity || 82) * (isTarget ? 1.0 : 0.72)), scaledDur);
-            casioMidi.sendAudioNote(n.pitch, n.velocity || 82, true);
-            setTimeout(() => casioMidi.sendAudioNote(n.pitch, 0, false), scaledDur * 1000);
+            const vel = Math.round((n.velocity || 86) * (isTarget ? 1.0 : 0.76));
+            // In Odsłuch / accompaniment: route sound directly to connected keyboard speakers (MIDI Ch 1)
+            // instead of laptop speakers; fall back to Web Audio laptop synth only if no MIDI keyboard output is connected.
+            const playedOnKeyboard = casioMidi.playAudioNote(n.pitch, vel, Math.round(scaledDur * 1000));
+            if (!playedOnKeyboard) {
+              pianoSynth.noteOn(n.pitch, vel, scaledDur);
+            }
+            // Show immediate visual press flash & ripple on the on-screen piano keys in sync with playback
+            st.visualFlash.set(n.pitch, {
+              untilTs: nowTs + Math.max(140, Math.min(450, scaledDur * 850)),
+              matchStatus: n.hand === 'left' ? 'lh' : 'free',
+            });
+            st.particles.push({ pitch: n.pitch, color: isTarget ? 'free' : 'ok', born: nowTs });
           }
 
           if (p.mode === 'rhythm' && isTarget && st.noteState[i] === 0 && st.songTime > n.start + 0.29) {
@@ -1050,6 +1078,8 @@ export default function FallingNotesStage({
               ? pal.hitErr
               : pressed.matchStatus === 'ok'
               ? pal.hitOk
+              : pressed.matchStatus === 'lh'
+              ? pal.lhFill
               : pal.rhFill;
         } else if (guide) {
           keyFill = guide.hand !== 'left' ? pal.rhFill : pal.lhFill;
@@ -1110,6 +1140,8 @@ export default function FallingNotesStage({
               ? pal.hitErr
               : pressed.matchStatus === 'ok'
               ? pal.hitOk
+              : pressed.matchStatus === 'lh'
+              ? pal.lhFill
               : pal.rhFill;
         } else if (guide) {
           bFill = guide.hand !== 'left' ? pal.rhFill : pal.lhFill;

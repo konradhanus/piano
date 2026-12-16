@@ -478,7 +478,9 @@ export default function StudioView({
                 ? 'Tryb czekania — nuty zatrzymają się na linii, aż zagrasz właściwy klawisz'
                 : mode === 'rhythm'
                 ? 'Tryb w rytmie — graj równo ze spadającymi nutami'
-                : 'Odsłuch demonstracyjny — obserwuj palcowanie i diody Casio LK-280'}
+                : midiState.activeOutputId && midiState.activeOutputId !== '__none__' && midiState.settings?.sendAudioToCasio
+                ? 'Odsłuch na keyboardzie — dźwięk gra bezpośrednio z klawiatury (MIDI Ch 1 + diody Ch 3 / 4)'
+                : 'Odsłuch demonstracyjny — podłącz keyboard przez USB MIDI, aby dźwięk grał prosto z klawiatury'}
             </span>
           ) : (
             <>

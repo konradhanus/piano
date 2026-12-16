@@ -202,6 +202,21 @@ export default function MidiModal({
         {/* Hairline-Separated Toggle Switches */}
         <div className="midi-toggles">
           <div className="midi-toggle-row">
+            <span>Odtwarzaj odsłuch przez głośniki keyboarda (MIDI kanał 1 zamiast laptopa)</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.sendAudioToCasio)}
+              className="toggle-switch"
+              onClick={() => casioMidi.updateSettings({ sendAudioToCasio: !settings.sendAudioToCasio })}
+            >
+              <span className="toggle-switch__knob" aria-hidden="true" />
+            </button>
+          </div>
+
+          <hr className="hrule" />
+
+          <div className="midi-toggle-row">
             <span>Zapalaj fizyczne diody LED klawiszy podczas gry</span>
             <button
               type="button"

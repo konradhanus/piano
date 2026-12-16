@@ -49,6 +49,7 @@ function formatSpacedCountdown(remSec) {
 
 export default function ProgressView({
   initialTab = 'ritual',
+  onChangeSubTab,
   mastery,
   questsState,
   rewards,
@@ -60,6 +61,10 @@ export default function ProgressView({
   onToggleNotifications,
 }) {
   const [subTab, setSubTab] = useState(initialTab); // 'ritual' | 'clock' | 'collection'
+  const selectSubTab = (next) => {
+    setSubTab(next);
+    onChangeSubTab?.(next);
+  };
   const [hoveredCell, setHoveredCell] = useState(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -140,7 +145,7 @@ export default function ProgressView({
               role="tab"
               className="sub-tab"
               aria-selected={subTab === 'ritual'}
-              onClick={() => setSubTab('ritual')}
+              onClick={() => selectSubTab('ritual')}
             >
               Rytuał i misje
             </button>
@@ -149,7 +154,7 @@ export default function ProgressView({
               role="tab"
               className="sub-tab"
               aria-selected={subTab === 'clock'}
-              onClick={() => setSubTab('clock')}
+              onClick={() => selectSubTab('clock')}
             >
               Licznik 10 000 godzin
             </button>
@@ -158,7 +163,7 @@ export default function ProgressView({
               role="tab"
               className="sub-tab"
               aria-selected={subTab === 'collection'}
-              onClick={() => setSubTab('collection')}
+              onClick={() => selectSubTab('collection')}
             >
               Brzmienia i motywy
             </button>

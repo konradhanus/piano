@@ -53,6 +53,17 @@ const NAV_ITEMS = [
   { id: 'postep', label: 'Postęp' },
 ];
 
+function routeToHash({ tab, repertoireSub = 'catalog', progressTab = 'ritual' }) {
+  if (tab === 'utwory') return repertoireSub === 'import' ? '#youtube' : '#utwory';
+  if (tab === 'postep') {
+    if (progressTab === 'clock') return '#postep-zegar';
+    if (progressTab === 'collection') return '#postep-brzmienia';
+    return '#postep';
+  }
+  if (tab === 'kurs') return '#kurs';
+  return '#studio';
+}
+
 function parseRouteFromHash() {
   const raw = (window.location.hash || '#studio').replace('#', '').toLowerCase();
   if (raw === 'youtube' || raw === 'import') {
@@ -74,6 +85,18 @@ function parseRouteFromHash() {
     return { tab: 'utwory', repertoireSub: 'catalog', progressTab: 'ritual' };
   }
   return { tab: 'studio', repertoireSub: 'catalog', progressTab: 'ritual' };
+}
+
+function buildAncestorChain(route) {
+  const root = { tab: 'studio', repertoireSub: 'catalog', progressTab: 'ritual' };
+  if (route.tab === 'studio') return [root];
+  if (route.tab === 'utwory' && route.repertoireSub === 'import') {
+    return [root, { ...root, tab: 'utwory', repertoireSub: 'catalog' }, route];
+  }
+  if (route.tab === 'postep' && route.progressTab !== 'ritual') {
+    return [root, { ...root, tab: 'postep', progressTab: 'ritual' }, route];
+  }
+  return [root, route];
 }
 
 export default function App() {
@@ -106,32 +129,128 @@ export default function App() {
   const [customSongs, setCustomSongs] = useState([]);
   const [localMidis, setLocalMidis] = useState(loadLocalMidis);
 
-  const navigateTo = useCallback((tabId, sub = null) => {
-    setActiveTab(tabId);
-    if (tabId === 'utwory') {
-      const nextSub = sub || 'catalog';
-      setRepertoireSub(nextSub);
-      const nextHash = nextSub === 'import' ? '#youtube' : '#utwory';
-      if (window.location.hash !== nextHash) window.history.replaceState(null, '', nextHash);
-      return;
+  const routeStateRef = useRef({
+    tab: initialRoute.tab,
+    repertoireSub: initialRoute.repertoireSub,
+    progressTab: initialRoute.progressTab,
+    songId: activeSong?.id || null,
+    lessonId: null,
+    midiModalOpen: false,
+  });
+  routeStateRef.current = {
+    tab: activeTab,
+    repertoireSub,
+    progressTab: progressInitialTab,
+    songId: activeSong?.id || null,
+    lessonId: activeLesson?.id || null,
+    midiModalOpen,
+  };
+
+  const allSongsRef = useRef(CURATED_SONGS);
+  allSongsRef.current = [...customSongs, ...localMidis, ...CURATED_SONGS];
+
+  const pushAppHistory = useCallback((nextState) => {
+    const entry = { __pianoStudio: true, ...nextState };
+    const nextHash = routeToHash(entry);
+    const cur = window.history.state;
+    const sameEntry =
+      cur?.__pianoStudio &&
+      cur.tab === entry.tab &&
+      cur.repertoireSub === entry.repertoireSub &&
+      cur.progressTab === entry.progressTab &&
+      cur.songId === entry.songId &&
+      cur.lessonId === entry.lessonId &&
+      Boolean(cur.midiModalOpen) === Boolean(entry.midiModalOpen);
+    if (!sameEntry) {
+      window.history.pushState(entry, '', nextHash);
     }
-    if (tabId === 'postep' && sub) {
-      setProgressInitialTab(sub);
-    }
-    const nextHash = `#${tabId}`;
-    if (window.location.hash !== nextHash) window.history.replaceState(null, '', nextHash);
   }, []);
 
+  const navigateTo = useCallback(
+    (tabId, sub = null, extra = {}) => {
+      const nextRepertoireSub =
+        tabId === 'utwory' ? sub || 'catalog' : 'catalog';
+      const nextProgressTab =
+        tabId === 'postep' ? sub || 'ritual' : routeStateRef.current.progressTab;
+      const nextSongId =
+        'songId' in extra ? extra.songId : routeStateRef.current.songId;
+      const nextLessonId =
+        'lessonId' in extra ? extra.lessonId : tabId === 'studio' ? routeStateRef.current.lessonId : null;
+
+      setActiveTab(tabId);
+      if (tabId === 'utwory') setRepertoireSub(nextRepertoireSub);
+      if (tabId === 'postep') setProgressInitialTab(nextProgressTab);
+      setMidiModalOpen(false);
+
+      pushAppHistory({
+        tab: tabId,
+        repertoireSub: nextRepertoireSub,
+        progressTab: nextProgressTab,
+        songId: nextSongId,
+        lessonId: nextLessonId,
+        midiModalOpen: false,
+      });
+    },
+    [pushAppHistory]
+  );
+
+  // Seed parent screen hierarchy on initial load & react cleanly to Browser Back / Forward (popstate)
   useEffect(() => {
-    const onHash = () => {
-      const r = parseRouteFromHash();
+    if (!window.history.state?.__pianoStudio) {
+      const chain = buildAncestorChain(initialRoute);
+      const baseMeta = {
+        songId: routeStateRef.current.songId,
+        lessonId: routeStateRef.current.lessonId,
+        midiModalOpen: false,
+      };
+      window.history.replaceState({ __pianoStudio: true, ...chain[0], ...baseMeta }, '', routeToHash(chain[0]));
+      for (let i = 1; i < chain.length; i++) {
+        window.history.pushState({ __pianoStudio: true, ...chain[i], ...baseMeta }, '', routeToHash(chain[i]));
+      }
+    }
+
+    const applyRouteFromState = (rawState) => {
+      casioMidi.allLightsOff();
+      pianoSynth.allNotesOff();
+
+      const r = rawState?.__pianoStudio
+        ? rawState
+        : { ...parseRouteFromHash(), midiModalOpen: false };
+
       setActiveTab(r.tab);
-      setRepertoireSub(r.repertoireSub);
-      setProgressInitialTab(r.progressTab);
+      setRepertoireSub(r.repertoireSub || 'catalog');
+      setProgressInitialTab(r.progressTab || 'ritual');
+      setMidiModalOpen(Boolean(r.midiModalOpen));
+
+      if (r.lessonId) {
+        const foundLesson = ALL_LESSONS.find((l) => l.id === r.lessonId);
+        if (foundLesson) {
+          setActiveLesson(foundLesson);
+          setActiveSong(foundLesson.exercise);
+          return;
+        }
+      }
+      setActiveLesson(null);
+      if (r.songId) {
+        const foundSong = allSongsRef.current.find((s) => s.id === r.songId);
+        if (foundSong) setActiveSong(foundSong);
+      }
     };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+
+    const onPopState = (ev) => applyRouteFromState(ev.state);
+    const onHashChange = () => {
+      if (!window.history.state?.__pianoStudio) {
+        applyRouteFromState(null);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [initialRoute]);
 
   useEffect(() => {
     pianoSynth.setMuted(Boolean(prefs.synthMuted));
@@ -263,7 +382,7 @@ export default function App() {
     (song) => {
       setActiveLesson(null);
       setActiveSong(song);
-      navigateTo('studio');
+      navigateTo('studio', null, { songId: song?.id || null, lessonId: null });
     },
     [navigateTo]
   );
@@ -272,7 +391,7 @@ export default function App() {
     (lesson) => {
       setActiveLesson(lesson);
       setActiveSong(lesson.exercise);
-      navigateTo('studio');
+      navigateTo('studio', null, { songId: lesson.exercise?.id || null, lessonId: lesson.id });
     },
     [navigateTo]
   );
@@ -431,7 +550,19 @@ export default function App() {
       casioMidi.connect();
     }
     setMidiModalOpen(true);
-  }, [midiState.supported, midiState.permissionState]);
+    pushAppHistory({
+      ...routeStateRef.current,
+      midiModalOpen: true,
+    });
+  }, [midiState.supported, midiState.permissionState, pushAppHistory]);
+
+  const handleCloseMidiModal = useCallback(() => {
+    if (window.history.state?.__pianoStudio && window.history.state?.midiModalOpen) {
+      window.history.back();
+    } else {
+      setMidiModalOpen(false);
+    }
+  }, []);
 
   const streakDays = mastery.habit?.currentStreak || 0;
 
@@ -576,7 +707,13 @@ export default function App() {
             onPlaySong={handleSelectSong}
             onDeleteSong={handleDeleteCustomSong}
             onRefreshLibrary={refreshBackendLibrary}
-            onBackToCatalog={() => navigateTo('utwory', 'catalog')}
+            onBackToCatalog={() => {
+              if (window.history.state?.__pianoStudio && window.history.state?.repertoireSub === 'import') {
+                window.history.back();
+              } else {
+                navigateTo('utwory', 'catalog');
+              }
+            }}
           />
         )}
 
@@ -597,6 +734,7 @@ export default function App() {
           <ProgressView
             key={progressInitialTab}
             initialTab={progressInitialTab}
+            onChangeSubTab={(nextSub) => navigateTo('postep', nextSub)}
             mastery={mastery}
             questsState={questsState}
             rewards={rewards}
@@ -612,7 +750,7 @@ export default function App() {
 
       <MidiModal
         open={midiModalOpen}
-        onClose={() => setMidiModalOpen(false)}
+        onClose={handleCloseMidiModal}
         midiState={midiState}
         synthMuted={prefs.synthMuted}
         onToggleSynthMuted={(muted) => {

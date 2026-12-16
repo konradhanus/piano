@@ -15,7 +15,8 @@
 
 import { masteryTracker } from '../utils/masteryTracker.js';
 
-const STORAGE_KEY = 'klawisz_casio_midi_settings_v3';
+const LEGACY_STORAGE_KEY_V3 = 'klawisz_casio_midi_settings_v3';
+const STORAGE_KEY = 'klawisz_casio_midi_settings_v4';
 const OUTPUT_DISABLED_ID = '__none__';
 
 export const DEFAULT_MIDI_SETTINGS = {
@@ -23,9 +24,9 @@ export const DEFAULT_MIDI_SETTINGS = {
   leftChannel: 3,        // 1..16 (Casio LK-280 default Left Hand Navigate Channel)
   rightChannel: 4,       // 1..16 (Casio LK-280 default Right Hand Navigate Channel)
   keyLightingEnabled: true,
-  silentLights: true,    // ON by default (CC7=0 & CC11=0) so LEDs NEVER play sound automatically
+  silentLights: true,    // ON by default (CC7=0 & CC11=0) so guide LEDs NEVER play sound automatically
   lightVelocity: 96,     // Strong velocity so LK-280 LEDs light reliably while CC7=0 keeps them silent
-  sendAudioToCasio: false,
+  sendAudioToCasio: true, // ON by default: route Odsłuch/Demo playback to keyboard speakers on MIDI Ch 1 instead of laptop
   lookaheadMs: 0,
   preferredInputId: '',
   preferredOutputId: '',
@@ -33,9 +34,17 @@ export const DEFAULT_MIDI_SETTINGS = {
 
 export function loadMidiSettings() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_MIDI_SETTINGS };
-    return { ...DEFAULT_MIDI_SETTINGS, ...JSON.parse(raw) };
+    const rawV4 = localStorage.getItem(STORAGE_KEY);
+    if (rawV4) return { ...DEFAULT_MIDI_SETTINGS, ...JSON.parse(rawV4) };
+    // One-time migration from v3: keep user's ports/channels while enabling keyboard Odsłuch audio by default
+    const rawV3 = localStorage.getItem(LEGACY_STORAGE_KEY_V3);
+    if (rawV3) {
+      const parsed = JSON.parse(rawV3);
+      const migrated = { ...DEFAULT_MIDI_SETTINGS, ...parsed, sendAudioToCasio: true };
+      saveMidiSettings(migrated);
+      return migrated;
+    }
+    return { ...DEFAULT_MIDI_SETTINGS };
   } catch {
     return { ...DEFAULT_MIDI_SETTINGS };
   }
@@ -77,6 +86,10 @@ class CasioMidiController {
     this.litNotes = new Map();
     // Active click/preview pulses from on-screen keyboard: `${ch0}:${pitch}` -> timeoutId
     this.pulseTimers = new Map();
+    // Tracked audible playback notes sent to hardware keyboard (Channel 1 Grand Piano)
+    this.audioNoteTimers = new Map(); // pitch -> timeoutId
+    this.activeAudioPitches = new Set();
+    this.audioChannelReady = false;
     // Track currently pressed keys from hardware keyboard
     this.pressedKeys = new Set();
     // Recent outgoing LED notes for hardware/cable MIDI echo & loopback suppression
@@ -212,8 +225,8 @@ class CasioMidiController {
       return hw || list[0] || null;
     };
 
-    // Output port: NEVER auto-select Windows Microsoft GS Wavetable Synth or non-Casio sound modules,
-    // otherwise LED commands would make the PC or a regular keyboard play notes out loud by itself.
+    // Output port: prefer Casio LK-280 first, then any real hardware USB MIDI keyboard;
+    // NEVER auto-select Windows Microsoft GS Wavetable Synth / software synths.
     const pickOutputPort = (list, preferredId, current) => {
       if (preferredId === OUTPUT_DISABLED_ID) return null;
       if (current && list.some((p) => p.id === current.id)) return current;
@@ -222,7 +235,9 @@ class CasioMidiController {
         if (pref) return pref;
       }
       const casio = list.find((p) => isCasioName(p.name) && !isSoftwareSynthName(p.name));
-      return casio || null;
+      if (casio) return casio;
+      const hw = list.find((p) => !isSoftwareSynthName(p.name));
+      return hw || null;
     };
 
     const nextIn = pickInputPort(this.inputs, this.settings.preferredInputId, this.activeInput);
@@ -283,10 +298,12 @@ class CasioMidiController {
       next.leftChannel !== this.settings.leftChannel ||
       next.rightChannel !== this.settings.rightChannel ||
       next.silentLights !== this.settings.silentLights ||
-      next.keyLightingEnabled !== this.settings.keyLightingEnabled;
+      next.keyLightingEnabled !== this.settings.keyLightingEnabled ||
+      next.sendAudioToCasio !== this.settings.sendAudioToCasio;
 
     if (channelsChanged) {
       this.allLightsOff();
+      this.audioChannelReady = false;
     }
     this.settings = next;
     saveMidiSettings(next);
@@ -301,8 +318,32 @@ class CasioMidiController {
     return Math.max(0, Math.min(15, (parseInt(ch1Based, 10) || 4) - 1));
   }
 
+  _audioChannel0() {
+    const ledChannels = new Set([this._channel0ForHand('left'), this._channel0ForHand('right')]);
+    // Casio LK-280 standard Ch 1 (0-indexed 0) is separate from Navigate Ch 3 & Ch 4.
+    // If user put silent LEDs on Ch 1, use Ch 2 (0-indexed 1) for audible playback so LEDs don't mute it.
+    if (this.settings.silentLights && ledChannels.has(0)) return 1;
+    return 0;
+  }
+
+  _ensureAudioChannel() {
+    if (!this.activeOutput || !this.settings.sendAudioToCasio) return false;
+    if (this.audioChannelReady) return true;
+    const ch = this._audioChannel0();
+    try {
+      this.activeOutput.send([0xc0 | ch, 0]);   // Acoustic Grand Piano
+      this.activeOutput.send([0xb0 | ch, 7, 112]); // Channel Volume
+      this.activeOutput.send([0xb0 | ch, 11, 127]); // Expression
+      this.audioChannelReady = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   _applyOutputChannelLevels() {
     if (!this.activeOutput) return;
+    this.audioChannelReady = false;
     const channels = new Set([this._channel0ForHand('left'), this._channel0ForHand('right')]);
     const vol = this.settings.silentLights ? 0 : 100;
     const expr = this.settings.silentLights ? 0 : 100;
@@ -315,9 +356,8 @@ class CasioMidiController {
         this.activeOutput.send([0xb0 | ch, 7, vol]);
         this.activeOutput.send([0xb0 | ch, 11, expr]);
       }
-      if (this.settings.sendAudioToCasio && !channels.has(0)) {
-        this.activeOutput.send([0xc0, 0]);
-        this.activeOutput.send([0xb0, 7, 105]);
+      if (this.settings.sendAudioToCasio) {
+        this._ensureAudioChannel();
       }
     } catch {
       // ignore MIDI send errors if port disconnected mid-send
@@ -518,24 +558,104 @@ class CasioMidiController {
   }
 
   /**
-   * Optional playback sound routing to Casio internal speaker on Channel 1.
+   * True when a hardware MIDI keyboard output is connected and configured to play audio directly
+   * from the keyboard's own speakers (suppressing laptop Web Audio synth during Odsłuch / playback).
    */
-  sendAudioNote(pitch, velocity = 84, on = true) {
-    if (!this.activeOutput || !this.settings.sendAudioToCasio) return;
-    const p = Math.max(0, Math.min(127, Math.round(pitch)));
-    if (on) {
-      this._sendRaw([0x90, p, Math.max(1, Math.min(127, velocity))], 0);
-    } else {
-      this._sendRaw([0x80, p, 0], 0);
-    }
+  shouldRoutePlaybackToKeyboard() {
+    return Boolean(this.activeOutput && this.settings.sendAudioToCasio);
   }
 
   /**
-   * Immediately extinguish all lit keys on Casio LK-280 (Panic / Stop / Unload).
+   * Play a timed note directly on the connected keyboard's internal sound engine (Channel 1 Grand Piano).
+   * Cleanly re-triggers repeated notes and tracks Note Off timers so Stop/Pause/Seek never leaves hanging notes.
+   * Returns true if routed to the keyboard (caller should skip laptop speaker synth).
+   */
+  playAudioNote(pitch, velocity = 86, durationMs = 400) {
+    if (!this.shouldRoutePlaybackToKeyboard()) return false;
+    if (!this._ensureAudioChannel()) return false;
+    const p = Math.max(0, Math.min(127, Math.round(pitch)));
+    const vel = Math.max(1, Math.min(127, Math.round(velocity || 86)));
+    const ch = this._audioChannel0();
+
+    const prevTimer = this.audioNoteTimers.get(p);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      this.audioNoteTimers.delete(p);
+    }
+
+    const alreadySounding = this.activeAudioPitches.has(p);
+    if (alreadySounding) {
+      this._sendRaw([0x80 | ch, p, 0], 0);
+      this._sendRaw([0x90 | ch, p, vel], 12);
+    } else {
+      this._sendRaw([0x90 | ch, p, vel], 0);
+    }
+    this.activeAudioPitches.add(p);
+
+    const safeDur = Math.max(60, Math.round(durationMs || 400));
+    const timerId = setTimeout(() => {
+      this.audioNoteTimers.delete(p);
+      this.activeAudioPitches.delete(p);
+      this._sendRaw([0x80 | ch, p, 0], 0);
+    }, safeDur + (alreadySounding ? 12 : 0));
+    this.audioNoteTimers.set(p, timerId);
+    return true;
+  }
+
+  /**
+   * Interactive press/release sound routing to keyboard internal speaker (Channel 1).
+   * Returns true if handled by the hardware keyboard.
+   */
+  sendAudioNote(pitch, velocity = 86, on = true) {
+    if (!this.shouldRoutePlaybackToKeyboard()) return false;
+    const p = Math.max(0, Math.min(127, Math.round(pitch)));
+    const ch = this._audioChannel0();
+    const prevTimer = this.audioNoteTimers.get(p);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      this.audioNoteTimers.delete(p);
+    }
+    if (on) {
+      if (!this._ensureAudioChannel()) return false;
+      this._sendRaw([0x90 | ch, p, Math.max(1, Math.min(127, Math.round(velocity || 86)))], 0);
+      this.activeAudioPitches.add(p);
+    } else {
+      this.activeAudioPitches.delete(p);
+      this._sendRaw([0x80 | ch, p, 0], 0);
+    }
+    return true;
+  }
+
+  /**
+   * Immediately silence all playback notes sent to the hardware keyboard audio channel.
+   */
+  stopAudioNotes() {
+    for (const tid of this.audioNoteTimers.values()) clearTimeout(tid);
+    this.audioNoteTimers.clear();
+    if (!this.activeOutput) {
+      this.activeAudioPitches.clear();
+      return;
+    }
+    const ch = this._audioChannel0();
+    try {
+      for (const p of this.activeAudioPitches) {
+        this._sendRaw([0x80 | ch, p, 0], 0);
+      }
+      this._sendRaw([0xb0 | ch, 123, 0], 0);
+      this._sendRaw([0xb0 | ch, 64, 0], 0);
+    } catch {
+      // ignore
+    }
+    this.activeAudioPitches.clear();
+  }
+
+  /**
+   * Immediately extinguish all lit keys and silence any demo audio notes on Casio LK-280 (Panic / Stop / Unload).
    */
   allLightsOff() {
     for (const tid of this.pulseTimers.values()) clearTimeout(tid);
     this.pulseTimers.clear();
+    this.stopAudioNotes();
 
     if (!this.activeOutput) {
       this.litNotes.clear();
@@ -545,7 +665,7 @@ class CasioMidiController {
       for (const info of this.litNotes.values()) {
         this._sendRaw([0x80 | info.ch, info.p, 0], 0);
       }
-      const chs = new Set([0, this._channel0ForHand('left'), this._channel0ForHand('right')]);
+      const chs = new Set([0, this._audioChannel0(), this._channel0ForHand('left'), this._channel0ForHand('right')]);
       for (const ch of chs) {
         this._sendRaw([0xb0 | ch, 123, 0], 0);
       }
