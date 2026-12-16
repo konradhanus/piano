@@ -106,7 +106,7 @@
   --dur-short: 200ms;
 
   /* ── Layout ── */
-  --topbar-h: 56px;
+  --topbar-h: 64px;
   --gutter: 32px;
   --max-w: 1440px;
   --z-base: 1;

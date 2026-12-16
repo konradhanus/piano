@@ -20,6 +20,33 @@ import {
 
 export const MASTERY_GOAL_HOURS = 10000;
 export const MASTERY_GOAL_SECONDS = MASTERY_GOAL_HOURS * 3600; // 36,000,000 s
+export const ACTIVE_PLAY_IDLE_MS = 5000;
+export const ACTIVE_WAIT_IDLE_MS = 7000;
+
+/**
+ * Pure active-playing gate for the 10,000-hour pianist countdown.
+ * Counts strictly when the user is actively striking keys — NEVER while idle,
+ * paused, browsing, listening to Demo/Odsłuch, or letting Rhythm scroll untouched.
+ */
+export function shouldMasteryCountNow({
+  now = 0,
+  lastNoteAt = 0,
+  playbackActive = false,
+  playbackMode = 'wait',
+  documentHidden = false,
+} = {}) {
+  if (documentHidden) return false;
+  if (playbackActive && playbackMode === 'demo') return false;
+  if (!lastNoteAt || lastNoteAt <= 0) return false;
+
+  const sinceNote = now - lastNoteAt;
+  if (sinceNote < 0) return false;
+  if (sinceNote <= ACTIVE_PLAY_IDLE_MS) return true;
+  if (playbackActive && playbackMode === 'wait' && sinceNote <= ACTIVE_WAIT_IDLE_MS) {
+    return true;
+  }
+  return false;
+}
 
 export const MASTERY_RANKS = [
   { minHours: 0, title: 'Początkujący', nextHours: 10 },
@@ -203,6 +230,8 @@ class MasteryTracker {
    * Call whenever the user physically plays a key (USB MIDI, on-screen piano, QWERTY, Trainer).
    */
   recordPlayActivity() {
+    if (this.playbackActive && this.playbackMode === 'demo') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const wasCounting = this.isCounting;
     this.lastNoteAt = now;
@@ -222,11 +251,13 @@ class MasteryTracker {
   }
 
   /**
-   * Increment daily completed-song counter.
+   * Increment daily completed-song counter and immediately pause active timer until next key press.
    */
   recordSongCompleted() {
     this._ensureTodayEntry();
     this.dailyHistory[this.todayKey].songsCompleted = (this.dailyHistory[this.todayKey].songsCompleted || 0) + 1;
+    this.lastNoteAt = 0;
+    this.isCounting = false;
     this._persist();
     this._emit();
   }
@@ -252,16 +283,23 @@ class MasteryTracker {
   }
 
   /**
-   * Update active Studio transport state so Rhythm play counts smoothly and Demo never counts.
+   * Update active Studio transport state. Pausing/stopping or entering Demo immediately freezes the clock.
    */
   setPlaybackState(active, mode = 'wait', songId = undefined) {
-    this.playbackActive = Boolean(active);
+    const nextActive = Boolean(active);
+    this.playbackActive = nextActive;
     this.playbackMode = mode;
     if (songId !== undefined) {
       this.activeSongId = songId || null;
     }
-    if (!active) {
+    if (!nextActive || mode === 'demo') {
+      const wasCounting = this.isCounting;
+      this.lastNoteAt = 0;
+      this.isCounting = false;
       this._persist();
+      if (wasCounting) {
+        this._emit();
+      }
     }
   }
 
@@ -296,14 +334,15 @@ class MasteryTracker {
   }
 
   _shouldCountNow(now) {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-      return false;
-    }
-    const sinceNote = this.lastNoteAt > 0 ? now - this.lastNoteAt : Infinity;
-    if (sinceNote <= 6000) return true;
-    if (this.playbackActive && this.playbackMode === 'rhythm') return true;
-    if (this.playbackActive && this.playbackMode === 'wait' && sinceNote <= 10000) return true;
-    return false;
+    const hidden =
+      typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    return shouldMasteryCountNow({
+      now,
+      lastNoteAt: this.lastNoteAt,
+      playbackActive: this.playbackActive,
+      playbackMode: this.playbackMode,
+      documentHidden: hidden,
+    });
   }
 
   _tick() {

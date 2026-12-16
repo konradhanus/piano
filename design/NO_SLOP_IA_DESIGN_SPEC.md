@@ -66,3 +66,9 @@ Plik **`design/Piano_Studio_Atelier_All_Screens.figcraft`** zawiera 5 stron:
 3. `03 System — Komponenty Atomic` — reużywalne komponenty FigCraft (Atoms, Molecules, Organisms) bez pigułkozy i kolorowych ramek.
 4. `04 Ekrany 01–05 (Rdzeń)` — `01_Studio_Cwiczenie`, `02_Studio_Podsumowanie`, `03_Repertuar_Katalog`, `04_Repertuar_YouTube_MIDI`, `05_Kurs_i_Trener`.
 5. `05 Ekrany 06–10 (Tryby, Postęp i Sprzęt)` — `06_Trener_Burza_Glicko2`, `07_Postep_Rytual_i_Mapa`, `08_Postep_Licznik_10000h`, `09_Postep_Brzmienia_i_Motywy`, `10_Casio_LK280_MIDI_Sheet`.
+
+## 5. Permanent Product Invariant — Stały duży licznik 10 000 godzin (NIGDY NIE USUWAĆ)
+
+- W **prawym górnym rogu paska głównego** (`<header className="topbar">` w `frontend/src/App.jsx`, `data-testid="mastery-countdown-topbar"`) musi być **na stałe widoczny duży licznik odliczający od 10 000h do zostania pianistą** na każdym ekranie i nad nakładkami.
+- Czas odlicza się **wyłącznie podczas aktywnej gry na klawiszach** (`shouldMasteryCountNow` w `frontend/src/utils/masteryTracker.js`); po pauzie, zakończeniu utworu, w Odsłuchu i w bezczynności zegar natychmiast się zatrzymuje (`PAUZA`).
+- Reguła utrwalona w `.agents/rules/mastery-countdown-invariant.md` oraz chroniona testami `frontend/tests/masteryCountdown.test.mjs` w CI.

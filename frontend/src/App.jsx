@@ -13,7 +13,10 @@ import { CURATED_SONGS } from './data/songs.js';
 import { ALL_LESSONS } from './data/course.js';
 import { casioMidi } from './midi/casioMidi.js';
 import { pianoSynth } from './audio/pianoSynth.js';
-import { masteryTracker } from './utils/masteryTracker.js';
+import {
+  formatMasteryCountdown,
+  masteryTracker,
+} from './utils/masteryTracker.js';
 import {
   getTodayKey,
   loadBanditState,
@@ -571,6 +574,7 @@ export default function App() {
   }, []);
 
   const streakDays = mastery.habit?.currentStreak || 0;
+  const countdownText = formatMasteryCountdown(mastery.remainingSeconds);
 
   return (
     <div className="app-shell">
@@ -578,7 +582,7 @@ export default function App() {
         Przejdź do treści
       </a>
 
-      {/* 56px Calm Atelier Topbar — 1:1 with All 10 Designs */}
+      {/* Persistent Atelier Topbar with Permanent Large 10,000h Pianist Countdown in Top-Right Corner */}
       <header className={`topbar ${activeTab === 'studio' ? 'topbar--studio' : ''}`}>
         <div className="topbar__inner">
           <a
@@ -615,7 +619,7 @@ export default function App() {
               aria-label={`Seria ${streakDays} dni — otwórz widok Postęp`}
             >
               <span className="topbar__streak-num">{streakDays}</span>
-              <span className="topbar__streak-lbl">dni serii</span>
+              <span className="topbar__streak-lbl">dni</span>
             </button>
 
             <span className="vrule" aria-hidden="true" />
@@ -634,9 +638,39 @@ export default function App() {
                 {midiState.isConnected
                   ? midiState.isCasio
                     ? 'Casio LK-280'
-                    : midiState.connectedName.slice(0, 20)
+                    : midiState.connectedName.slice(0, 18)
                   : 'Casio LK-280'}
               </span>
+            </button>
+
+            {/* PERMANENT INVARIANT (.agents/rules/mastery-countdown-invariant.md):
+                Large always-visible 10,000h countdown in the top-right corner — counts ONLY while actively playing. */}
+            <button
+              type="button"
+              data-testid="mastery-countdown-topbar"
+              data-counting={mastery.isCounting ? 'true' : 'false'}
+              data-remaining-sec={String(Math.max(0, Math.ceil(mastery.remainingSeconds)))}
+              className={`topbar__mastery-clock ${
+                mastery.isCounting ? 'topbar__mastery-clock--active' : ''
+              }`}
+              onClick={() => navigateTo('postep', 'clock')}
+              aria-label={`Licznik 10 000 godzin do zostania pianistą: pozostało ${countdownText}. Status: ${
+                mastery.isCounting ? 'aktywna gra, czas się odlicza' : 'pauza, czas zatrzymany'
+              }. Kliknij, aby zobaczyć szczegóły.`}
+              title={
+                mastery.isCounting
+                  ? 'Aktywna gra — licznik 10 000h odlicza czas'
+                  : 'Licznik wstrzymany — zacznie odliczać, gdy zaczniesz grać'
+              }
+            >
+              <span className="topbar__mastery-meta">
+                <span className="topbar__mastery-dot" aria-hidden="true" />
+                <span className="topbar__mastery-status">
+                  {mastery.isCounting ? 'ODLICZA' : 'PAUZA'}
+                </span>
+                <span className="topbar__mastery-caption">· Do 10 000h pianisty</span>
+              </span>
+              <span className="topbar__mastery-time">{countdownText}</span>
             </button>
           </div>
         </div>
