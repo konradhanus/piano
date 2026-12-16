@@ -109,6 +109,39 @@ export default function StudioView({
     return () => window.removeEventListener('keydown', onKey);
   }, [toolsOpen]);
 
+  const activeHandPreset =
+    handMode === 'both'
+      ? 'both'
+      : handMode === 'right'
+      ? prefs.accompanyOtherHand
+        ? 'right_auto'
+        : 'right'
+      : prefs.accompanyOtherHand
+      ? 'left_auto'
+      : 'left';
+
+  const applyHandPreset = useCallback(
+    (preset) => {
+      if (preset === 'both') {
+        setHandMode('both');
+        onUpdatePrefs({ accompanyOtherHand: false });
+      } else if (preset === 'right') {
+        setHandMode('right');
+        onUpdatePrefs({ accompanyOtherHand: false });
+      } else if (preset === 'right_auto') {
+        setHandMode('right');
+        onUpdatePrefs({ accompanyOtherHand: true });
+      } else if (preset === 'left') {
+        setHandMode('left');
+        onUpdatePrefs({ accompanyOtherHand: false });
+      } else if (preset === 'left_auto') {
+        setHandMode('left');
+        onUpdatePrefs({ accompanyOtherHand: true });
+      }
+    },
+    [onUpdatePrefs]
+  );
+
   // Global keyboard shortcuts inside Studio (Space = Play/Pause, R = Restart)
   useEffect(() => {
     const onKey = (e) => {
@@ -475,9 +508,17 @@ export default function StudioView({
           ) : isPlaying ? (
             <span>
               {mode === 'wait'
-                ? 'Tryb czekania — nuty zatrzymają się na linii, aż zagrasz właściwy klawisz'
+                ? activeHandPreset === 'right_auto'
+                  ? 'Tryb czekania — grasz prawą ręką, lewa gra automatycznie'
+                  : activeHandPreset === 'left_auto'
+                  ? 'Tryb czekania — grasz lewą ręką, prawa gra automatycznie'
+                  : 'Tryb czekania — nuty zatrzymają się na linii, aż zagrasz właściwy klawisz'
                 : mode === 'rhythm'
-                ? 'Tryb w rytmie — graj równo ze spadającymi nutami'
+                ? activeHandPreset === 'right_auto'
+                  ? 'Tryb w rytmie — grasz prawą ręką, lewa akompaniuje automatycznie'
+                  : activeHandPreset === 'left_auto'
+                  ? 'Tryb w rytmie — grasz lewą ręką, prawa gra automatycznie'
+                  : 'Tryb w rytmie — graj równo ze spadającymi nutami'
                 : midiState.activeOutputId && midiState.activeOutputId !== '__none__' && midiState.settings?.sendAudioToCasio
                 ? 'Odsłuch na keyboardzie — dźwięk gra bezpośrednio z klawiatury (MIDI Ch 1 + diody Ch 3 / 4)'
                 : 'Odsłuch demonstracyjny — podłącz keyboard przez USB MIDI, aby dźwięk grał prosto z klawiatury'}
@@ -747,18 +788,21 @@ export default function StudioView({
                 </button>
               ))}
             </div>
-            <div className="seg-group" role="group" aria-label="Wybór ręki">
+            <div className="seg-group" role="group" aria-label="Wybór ręki i automatu">
               {[
-                ['both', 'Obie ręce'],
-                ['right', 'Prawa'],
-                ['left', 'Lewa'],
-              ].map(([val, lbl]) => (
+                ['both', 'Obie ręce', 'Grasz obiema rękami'],
+                ['right', 'Prawa', 'Ćwiczysz samą prawą rękę'],
+                ['right_auto', 'Prawa + Lewa auto', 'Grasz prawą ręką, lewa gra automatycznie'],
+                ['left', 'Lewa', 'Ćwiczysz samą lewą rękę'],
+                ['left_auto', 'Lewa + Prawa auto', 'Grasz lewą ręką, prawa gra automatycznie'],
+              ].map(([val, lbl, hint]) => (
                 <button
                   key={val}
                   type="button"
                   className="seg-btn"
-                  aria-pressed={handMode === val}
-                  onClick={() => setHandMode(val)}
+                  aria-pressed={activeHandPreset === val}
+                  title={hint}
+                  onClick={() => applyHandPreset(val)}
                 >
                   {lbl}
                 </button>

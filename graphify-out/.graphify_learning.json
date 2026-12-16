@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T15:06:42.959708+00:00",
+  "generated_at": "2026-12-16T15:12:26.172397+00:00",
   "nodes": {
     "docs_artykul_mechanizmy_uzalezniajace_w_aplikacjach_fsrs": {
       "code_fingerprint": "1efcdce86500eb3c05355ffaa708fa9bfe4f664964102c754117430bf2afb56d",
@@ -12,7 +12,7 @@
           "q": "Jak dziala architektura i pamiec konwersacji projektu Klawisz Piano Studio?"
         }
       ],
-      "score": 0.994217343,
+      "score": 0.994126097,
       "source_file": "docs/ARTYKUL_MECHANIZMY_UZALEZNIAJACE_W_APLIKACJACH.md",
       "status": "tentative",
       "uses": 1
@@ -33,7 +33,7 @@
           "q": "Brand Rename: Klawisz -> Piano Studio across entire repository"
         }
       ],
-      "score": 1.991984235,
+      "score": 1.991801416,
       "source_file": "frontend/src/App.jsx",
       "status": "preferred",
       "uses": 2
@@ -54,7 +54,7 @@
           "q": "Jak dziala architektura i pamiec konwersacji projektu Klawisz Piano Studio?"
         }
       ],
-      "score": 1.98880846,
+      "score": 1.988625933,
       "source_file": "frontend/src/App.jsx",
       "status": "preferred",
       "uses": 2
@@ -70,7 +70,7 @@
           "q": "Jak dziala architektura i pamiec konwersacji projektu Klawisz Piano Studio?"
         }
       ],
-      "score": 0.994217343,
+      "score": 0.994126097,
       "source_file": "frontend/src/audio/pianoSynth.js",
       "status": "tentative",
       "uses": 1
@@ -91,7 +91,7 @@
           "q": "Jak dziala architektura i pamiec konwersacji projektu Klawisz Piano Studio?"
         }
       ],
-      "score": 1.98880846,
+      "score": 1.988625933,
       "source_file": "frontend/src/components/MasteryModal.jsx",
       "status": "preferred",
       "uses": 2
@@ -107,7 +107,7 @@
           "q": "Implemented Piano Studio Atelier v2 1:1 across all 10 screens + 1440x900 Pixel-Perfect Live QA"
         }
       ],
-      "score": 0.996139542,
+      "score": 0.996048119,
       "source_file": "frontend/src/components/MidiModal.jsx",
       "status": "tentative",
       "uses": 1
@@ -123,7 +123,7 @@
           "q": "Polish repertoire expansion 1966-2026 and grouped Repertuar view"
         }
       ],
-      "score": 0.996715518,
+      "score": 0.996624042,
       "source_file": "frontend/src/data/polishHitsClassic.js",
       "status": "tentative",
       "uses": 1
@@ -139,7 +139,7 @@
           "q": "Polish repertoire expansion 1966-2026 and grouped Repertuar view"
         }
       ],
-      "score": 0.996715518,
+      "score": 0.996624042,
       "source_file": "frontend/src/data/polishHitsModern.js",
       "status": "tentative",
       "uses": 1
@@ -160,7 +160,7 @@
           "q": "Polish repertoire expansion 1966-2026 and grouped Repertuar view"
         }
       ],
-      "score": 1.993856747,
+      "score": 1.993673757,
       "source_file": "frontend/src/data/songs.js",
       "status": "preferred",
       "uses": 2
@@ -176,7 +176,7 @@
           "q": "Add Pink Panther and 29 world film/piano hits (202 songs total)"
         }
       ],
-      "score": 0.99714123,
+      "score": 0.997049715,
       "source_file": "frontend/src/data/worldHits.js",
       "status": "tentative",
       "uses": 1
@@ -197,7 +197,7 @@
           "q": "Jak dziala architektura i pamiec konwersacji projektu Klawisz Piano Studio?"
         }
       ],
-      "score": 1.991253206,
+      "score": 1.991070455,
       "source_file": "frontend/src/midi/casioMidi.js",
       "status": "preferred",
       "uses": 2
@@ -213,7 +213,7 @@
           "q": "Odkrywaj Instagram/TikTok infinite-scroll Reels feed with real-time recommendation algorithm"
         }
       ],
-      "score": 0.999838906,
+      "score": 0.999747144,
       "source_file": "frontend/src/utils/masteryTracker.js",
       "status": "tentative",
       "uses": 1
@@ -229,7 +229,7 @@
           "q": "Implemented Piano Studio Atelier v2 1:1 across all 10 screens + 1440x900 Pixel-Perfect Live QA"
         }
       ],
-      "score": 0.996139542,
+      "score": 0.996048119,
       "source_file": "frontend/src/views/CourseView.jsx",
       "status": "tentative",
       "uses": 1
@@ -245,7 +245,7 @@
           "q": "Jaki design system wybrano i jaka jest architektura Atomic Design dla Klawisz Piano Studio?"
         }
       ],
-      "score": 0.994591117,
+      "score": 0.994499837,
       "source_file": "frontend/src/views/CourseView.jsx",
       "status": "tentative",
       "uses": 1
@@ -261,7 +261,7 @@
           "q": "Implemented Piano Studio Atelier v2 1:1 across all 10 screens + 1440x900 Pixel-Perfect Live QA"
         }
       ],
-      "score": 0.996139542,
+      "score": 0.996048119,
       "source_file": "frontend/src/views/LibraryView.jsx",
       "status": "tentative",
       "uses": 1
@@ -277,13 +277,13 @@
           "q": "Implemented Piano Studio Atelier v2 1:1 across all 10 screens + 1440x900 Pixel-Perfect Live QA"
         }
       ],
-      "score": 0.996139542,
+      "score": 0.996048119,
       "source_file": "frontend/src/views/ProgressView.jsx",
       "status": "tentative",
       "uses": 1
     },
     "frontend_src_views_studioview": {
-      "code_fingerprint": "87ea16c7dccc64b6ec206f81c8586f859b8f0551013f346966452622fbe09f7b",
+      "code_fingerprint": "4f285cc55094b3108c61d09212af50497c65d6bf77ef9e8c6a914fceab917b6f",
       "label": "StudioView.jsx",
       "last": "2026-12-16T11:05:38.973558+00:00",
       "provenance": [
@@ -293,13 +293,13 @@
           "q": "Implemented Piano Studio Atelier v2 1:1 across all 10 screens + 1440x900 Pixel-Perfect Live QA"
         }
       ],
-      "score": 0.996139542,
+      "score": 0.996048119,
       "source_file": "frontend/src/views/StudioView.jsx",
       "status": "tentative",
       "uses": 1
     },
     "frontend_src_views_studioview_studioview": {
-      "code_fingerprint": "87ea16c7dccc64b6ec206f81c8586f859b8f0551013f346966452622fbe09f7b",
+      "code_fingerprint": "4f285cc55094b3108c61d09212af50497c65d6bf77ef9e8c6a914fceab917b6f",
       "label": "StudioView()",
       "last": "2026-12-16T09:28:41.729540+00:00",
       "provenance": [
@@ -309,7 +309,7 @@
           "q": "Jaki design system wybrano i jaka jest architektura Atomic Design dla Klawisz Piano Studio?"
         }
       ],
-      "score": 0.994591117,
+      "score": 0.994499837,
       "source_file": "frontend/src/views/StudioView.jsx",
       "status": "tentative",
       "uses": 1

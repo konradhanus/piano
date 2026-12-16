@@ -897,6 +897,21 @@
   min-width: 96px;
 }
 
+@media (max-width: 1360px) {
+  .transport-bar {
+    padding: 10px 16px 12px;
+  }
+  .transport-controls,
+  .transport-left,
+  .transport-right {
+    gap: 8px;
+  }
+  .transport-bar .seg-btn {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+}
+
 /* ══ SCREEN 02: SERENE COMPLETION SUMMARY OVERLAY ═════════════════════════ */
 
 .summary-overlay {

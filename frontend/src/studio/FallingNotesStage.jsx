@@ -252,8 +252,9 @@ export default function FallingNotesStage({
     st.waitClusterIndices = [];
     st.waitingNow = false;
     casioMidi.allLightsOff();
+    pianoSynth.allNotesOff();
     propsRef.current.onStatsUpdate?.({ ...st.stats });
-  }, [handMode, mode, isTargetHand]);
+  }, [handMode, mode, accompanyOtherHand, isTargetHand]);
 
   useEffect(() => {
     if (seekVersion === 0) return;
@@ -672,12 +673,21 @@ export default function FallingNotesStage({
           const isTarget = isTargetHand(n.hand, p.handMode);
           const shouldAutoPlay =
             p.mode === 'demo' || (!isTarget && p.accompanyOtherHand && p.handMode !== 'both');
+          // In Wait Mode, hold the automatic companion hand right until the player strikes the waiting beat
+          // so the auto-accompaniment fires synchronously with the user's hand instead of prematurely while frozen.
+          const blockedByWait = p.mode === 'wait' && st.waitingNow && !isTarget;
 
-          if (shouldAutoPlay && !st.autoPlayed.has(i) && st.songTime >= n.start && st.songTime <= n.start + 0.16) {
+          if (
+            shouldAutoPlay &&
+            !blockedByWait &&
+            !st.autoPlayed.has(i) &&
+            st.songTime >= n.start - 0.01 &&
+            st.songTime <= n.start + 0.22
+          ) {
             st.autoPlayed.add(i);
             const scaledDur = Math.max(0.08, n.duration / (p.tempoScale || 1.0));
-            const vel = Math.round((n.velocity || 86) * (isTarget ? 1.0 : 0.76));
-            // In Odsłuch / accompaniment: route sound directly to connected keyboard speakers (MIDI Ch 1)
+            const vel = Math.round((n.velocity || 86) * (isTarget ? 1.0 : 0.78));
+            // In Odsłuch / auto-accompaniment: route sound directly to connected keyboard speakers (MIDI Ch 1)
             // instead of laptop speakers; fall back to Web Audio laptop synth only if no MIDI keyboard output is connected.
             const playedOnKeyboard = casioMidi.playAudioNote(n.pitch, vel, Math.round(scaledDur * 1000));
             if (!playedOnKeyboard) {
@@ -899,7 +909,7 @@ export default function FallingNotesStage({
         let edge = isRight ? pal.rhBorder : pal.lhBorder;
         let textCol = isRight ? pal.rhInk : pal.lhInk;
 
-        let alpha = isTarget ? 0.96 : 0.36;
+        let alpha = isTarget ? 0.96 : p.accompanyOtherHand && p.handMode !== 'both' ? 0.62 : 0.28;
         if (stateVal === 1) {
           fill = pal.hitOk;
           edge = '#b9eccb';

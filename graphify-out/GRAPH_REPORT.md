@@ -1,17 +1,17 @@
 # Graph Report - Piano  (2026-12-16)
 
 ## Corpus Check
-- 89 files · ~131,910 words
+- 90 files · ~132,537 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: (none) 4, .bat 1)
 
 ## Summary
-- 796 nodes · 1698 edges · 43 communities (42 shown, 1 thin omitted)
+- 806 nodes · 1707 edges · 45 communities (44 shown, 1 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 23 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f8d8f74c`
+- Built from commit: `61cc6ab5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -52,13 +52,15 @@
 - Turn 10: ale zrób tak ze jak jest odsłuch to naciska te kalwisze na klawiaturze zeby dzwiek lecial
 - Turn 4: wyslij ja n serwer
 - Turn 7: a zrób tak zeby to pianino było na cała szerokosc ekranu jak sie gra a nie ze jest takie w
-- Turn 9: ale teraz klaiwysz nie widać zrób tak zeby było też je widać i to popraw
+- Q: Five Studio hand modes including single-hand with automatic opposite-hand accompaniment
 - Q: Add Pink Panther and 29 world film/piano hits (202 songs total)
 - Q: Odkrywaj Instagram/TikTok infinite-scroll Reels feed with real-time recommendation algorithm
 - Turn 11: i dodaj mi otwor różowa pantera i inne bardzo znane utowry
-- FallingNotesStage.jsx
-- rewardEngine.js
+- CourseView.jsx
 - Turn 13: zrob mi taka zakladke jak jest na instagramie ze infinitive scrollingiem gdzie pojawiaja s
+- Turn 15: ale zrób tak zeby były widoczne i góry i nadole poprzednie i nastepny post /utwor na tej s
+- Turn 5: wyslij ja n serwer
+- Turn 8: wyslij te wszystkie zmainy na serwer
 
 ## God Nodes (most connected - your core abstractions)
 1. `App()` - 36 edges
@@ -67,9 +69,9 @@
 4. `react` - 24 edges
 5. `getMemoryStatus()` - 18 edges
 6. `StudioView()` - 17 edges
-7. `AcousticPianoSynth` - 15 edges
-8. `reviewCard()` - 15 edges
-9. `Conversation Memory (2026-12-16 · 9483b86c)` - 15 edges
+7. `Conversation Memory (2026-12-16 · 9483b86c)` - 16 edges
+8. `AcousticPianoSynth` - 15 edges
+9. `reviewCard()` - 15 edges
 10. `CourseView()` - 14 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -81,8 +83,8 @@
   docs/ARTYKUL_MECHANIZMY_UZALEZNIAJACE_W_APLIKACJACH.md → README.md
 - `Klawisz (Casio LK-280 Piano Learning Studio)` --documented_by--> `Anatomia nawyku w kodzie: 8 algorytmow retencyjnych`  [EXTRACTED]
   README.md → docs/ARTYKUL_MECHANIZMY_UZALEZNIAJACE_W_APLIKACJACH.md
-- `App()` --calls--> `ReelsFeedView()`  [EXTRACTED]
-  frontend/src/App.jsx → frontend/src/views/ReelsFeedView.jsx
+- `StudioView()` --calls--> `FallingNotesStage()`  [EXTRACTED]
+  frontend/src/views/StudioView.jsx → frontend/src/studio/FallingNotesStage.jsx
 
 ## Import Cycles
 - None detected.
@@ -95,7 +97,7 @@
 - **Studio Rhythm Gameplay & Weak-Spot Flow Loop** — frontend_src_retention_rhythmscoring, frontend_src_studio_fallingnotesstage, frontend_src_views_studioview, docs_specs_03_scorev2_fever_led_wave_casio_led_wave, frontend_src_retention_practiceddaengine [INFERRED 0.95]
 - **Adaptive Trainer & Challenge Modes** — frontend_src_views_courseview, frontend_src_retention_fsrsengine, frontend_src_retention_glicko2engine, docs_specs_05_piano_storm_glicko2_lichess_buckets, docs_specs_05_piano_storm_glicko2_storm_streak_modes [INFERRED 0.95]
 
-## Communities (43 total, 1 thin omitted)
+## Communities (45 total, 1 thin omitted)
 
 ### Community 0 - "server.py"
 Cohesion: 0.05
@@ -111,19 +113,19 @@ Nodes (5): Nowy pakiet 30 światowych hitów i tematów filmowych ([worldHits.js
 
 ### Community 3 - "masteryTracker.js"
 Cohesion: 0.09
-Nodes (28): Lally et al. (2010) - Habit Formation in the Real World (66-day curve), Streak, Streak Freeze, EMA Habit Strength & 365d Heatmap, Habit Strength Exponential Smoothing (EMA), 365-Day Activity Heatmap (5 Intensity Levels), MasteryModal(), addDays(), applyAutomaticStreakFreeze(), buildHeatmapGrid() (+20 more)
+Nodes (30): Lally et al. (2010) - Habit Formation in the Real World (66-day curve), Streak, Streak Freeze, EMA Habit Strength & 365d Heatmap, Habit Strength Exponential Smoothing (EMA), 365-Day Activity Heatmap (5 Intensity Levels), MasteryModal(), addDays(), applyAutomaticStreakFreeze(), buildHeatmapGrid() (+22 more)
 
 ### Community 4 - "App.jsx"
-Cohesion: 0.11
-Nodes (39): App(), buildAncestorChain(), NAV_ITEMS, parseRouteFromHash(), routeToHash(), MidiModal(), gradeFromPractice(), applyQuestProgress() (+31 more)
+Cohesion: 0.06
+Nodes (71): Daily Quests (Zeigarnik Effect, Endowed Progress & XP), pianoSynth.js (6 Web Audio Synthesizer Voices), Pseudo-Random Distribution (PRD) & Habitica Variable Drops, Habitica Drop Bonus & Daily Cap (3/day), Pseudo-Random Distribution (PRD) Soft Pity, Deterministic 3-Tier Daily Quest Generator, storage.js (klawisz_quests_v1), XP & Level Progression Curve (+63 more)
 
 ### Community 5 - "GitHub Pages CI/CD Deployment"
 Cohesion: 0.06
 Nodes (35): defaults, runs-on, steps, concurrency, cancel-in-progress, group, run, environment (+27 more)
 
 ### Community 6 - "Casio LK-280 Web MIDI Controller"
-Cohesion: 0.17
-Nodes (4): CasioMidiController, isCasioName(), loadMidiSettings(), saveMidiSettings()
+Cohesion: 0.16
+Nodes (5): CasioMidiController, isCasioName(), isSoftwareSynthName(), loadMidiSettings(), saveMidiSettings()
 
 ### Community 7 - "Frontend Package & Vite Config"
 Cohesion: 0.08
@@ -138,8 +140,8 @@ Cohesion: 0.19
 Nodes (9): arrange_for_casio_lk280(), _assign_fingerings(), _clean_raw_notes(), estimate_bpm(), fit_to_casio_61(), _group_chords(), _limit_polyphony(), _quantize_notes() (+1 more)
 
 ### Community 10 - "retention.test.mjs"
-Cohesion: 0.05
-Nodes (78): Csikszentmihalyi (1990) - Flow Theory, FSRS Spaced Repetition (DSR Model), Chord Storm / No-Error Streak & Glicko-2 Rating, Kahneman & Tversky (1979) - Prospect Theory & Loss Aversion, X-Algorithm Song Ranker & Sleeping, Recovering Bandit, Weak-Spot Auto-Loop & Auto-Tempo Flow (DDA), Yancey & Settles (KDD 2020) - Sleeping, Recovering Bandit, Ye, Su & Cao (KDD 2022) - Stochastic Shortest Path (FSRS) (+70 more)
+Cohesion: 0.07
+Nodes (59): Csikszentmihalyi (1990) - Flow Theory, FSRS Spaced Repetition (DSR Model), Chord Storm / No-Error Streak & Glicko-2 Rating, Kahneman & Tversky (1979) - Prospect Theory & Loss Aversion, X-Algorithm Song Ranker & Sleeping, Recovering Bandit, Yancey & Settles (KDD 2020) - Sleeping, Recovering Bandit, Ye, Su & Cao (KDD 2022) - Stochastic Shortest Path (FSRS), FSRS-4.5/5 DSR + HLR Algorithm (+51 more)
 
 ### Community 12 - "Casio SMF MIDI File Writer"
 Cohesion: 0.33
@@ -151,7 +153,7 @@ Nodes (4): Answer, Outcome, Q: Implemented Piano Studio Atelier v2 1:1 across al
 
 ### Community 14 - "organisms/index.jsx"
 Cohesion: 0.14
-Nodes (34): Buttons(), FormControls(), PianoKeyStates(), StatusAndMemoryMeters(), Button(), Input(), MemoryMeter(), PianoKey() (+26 more)
+Nodes (33): Buttons(), FormControls(), PianoKeyStates(), StatusAndMemoryMeters(), Button(), Input(), MemoryMeter(), PianoKey() (+25 more)
 
 ### Community 15 - "Head of Design Audit & Design System Blueprint — Klawisz Piano Studio"
 Cohesion: 0.22
@@ -170,12 +172,12 @@ Cohesion: 0.40
 Nodes (4): Answer, Outcome, Q: Jaki design system wybrano i jaka jest architektura Atomic Design dla Klawisz Piano Studio?, Source Nodes
 
 ### Community 19 - "Conversation Memory (2026-12-16 · 9483b86c)"
-Cohesion: 0.20
-Nodes (9): Conversation Memory (2026-12-16 · 9483b86c), Outcome & Project Changes, Outcome & Project Changes, Turn 14: wyslij na serwer, Turn 5: wyslij ja n serwer, Turn 8: wyslij te wszystkie zmainy na serwer, User Request, User Request (+1 more)
+Cohesion: 0.22
+Nodes (8): Conversation Memory (2026-12-16 · 9483b86c), Outcome & Project Changes, Outcome & Project Changes, Referenced Project Files, Turn 14: wyslij na serwer, Turn 9: ale teraz klaiwysz nie widać zrób tak zeby było też je widać i to popraw, User Request, User Request
 
 ### Community 20 - "songs.js"
 Cohesion: 0.13
-Nodes (19): ALL_LESSONS, COURSE_MODULES, POLISH_CAROLS, POLISH_HITS_CLASSIC, POLISH_HITS_MODERN, buildLeftAccomp(), buildSong(), compileTrack() (+11 more)
+Nodes (18): POLISH_CAROLS, POLISH_HITS_CLASSIC, POLISH_HITS_MODERN, buildLeftAccomp(), buildSong(), compileTrack(), decadeFromYear(), LH_CHORDS (+10 more)
 
 ### Community 21 - "Q: Jak dziala architektura i pamiec konwersacji projektu Klawisz Piano Studio?"
 Cohesion: 0.40
@@ -237,9 +239,9 @@ Nodes (4): Outcome & Project Changes, Referenced Project Files, Turn 4: wyslij j
 Cohesion: 0.50
 Nodes (4): Outcome & Project Changes, Referenced Project Files, Turn 7: a zrób tak zeby to pianino było na cała szerokosc ekranu jak sie gra a nie ze jest takie w, User Request
 
-### Community 36 - "Turn 9: ale teraz klaiwysz nie widać zrób tak zeby było też je widać i to popraw"
-Cohesion: 0.50
-Nodes (4): Outcome & Project Changes, Referenced Project Files, Turn 9: ale teraz klaiwysz nie widać zrób tak zeby było też je widać i to popraw, User Request
+### Community 36 - "Q: Five Studio hand modes including single-hand with automatic opposite-hand accompaniment"
+Cohesion: 0.40
+Nodes (4): Answer, Outcome, Q: Five Studio hand modes including single-hand with automatic opposite-hand accompaniment, Source Nodes
 
 ### Community 37 - "Q: Add Pink Panther and 29 world film/piano hits (202 songs total)"
 Cohesion: 0.40
@@ -253,46 +255,54 @@ Nodes (4): Answer, Outcome, Q: Odkrywaj Instagram/TikTok infinite-scroll Reels f
 Cohesion: 0.50
 Nodes (4): Outcome & Project Changes, Referenced Project Files, Turn 11: i dodaj mi otwor różowa pantera i inne bardzo znane utowry, User Request
 
-### Community 40 - "FallingNotesStage.jsx"
-Cohesion: 0.07
-Nodes (45): casioMidi.js (playVictoryLedWave), Clark et al. (2009) - Near-Misses Enhance Motivation (Neuron), ScoreV2 (osu!lazer), Timing Windows, Fever/Overdrive, Ghost PB & LED Wave, Fever & Overdrive Multipliers (x2/x3/x4), Live Ghost PB Delta & Grades (SS-C), osu!lazer ScoreV2 (Accuracy^5), StepMania Timing Windows, computeSongKeyRange() (+37 more)
-
-### Community 43 - "rewardEngine.js"
-Cohesion: 0.09
-Nodes (33): Daily Quests (Zeigarnik Effect, Endowed Progress & XP), pianoSynth.js (6 Web Audio Synthesizer Voices), Pseudo-Random Distribution (PRD) & Habitica Variable Drops, Habitica Drop Bonus & Daily Cap (3/day), Pseudo-Random Distribution (PRD) Soft Pity, 6 Synth Voices, 5 Canvas Themes, Badges & Streak Freezes, Deterministic 3-Tier Daily Quest Generator, storage.js (klawisz_quests_v1) (+25 more)
+### Community 40 - "CourseView.jsx"
+Cohesion: 0.06
+Nodes (64): casioMidi.js (playVictoryLedWave), Clark et al. (2009) - Near-Misses Enhance Motivation (Neuron), ScoreV2 (osu!lazer), Timing Windows, Fever/Overdrive, Ghost PB & LED Wave, Weak-Spot Auto-Loop & Auto-Tempo Flow (DDA), casioMidi.js (playVictoryLedWave), Fever & Overdrive Multipliers (x2/x3/x4), Live Ghost PB Delta & Grades (SS-C), osu!lazer ScoreV2 (Accuracy^5) (+56 more)
 
 ### Community 44 - "Turn 13: zrob mi taka zakladke jak jest na instagramie ze infinitive scrollingiem gdzie pojawiaja s"
 Cohesion: 0.33
 Nodes (6): 1. Zakładka „Odkrywaj” — Instagram / TikTok Infinite Scroll ([ReelsFeedView.jsx](file:///F:/Github/Piano/frontend/src/views/ReelsFeedView.jsx) + [ReelPreviewCanvas.jsx](file:///F:/Github/Piano/frontend/src/components/ReelPreviewCanvas.jsx)), 2. Algorytm rekomendacji oparty o TikTok Monolith i Instagram Reels ([reelsFeedEngine.js](file:///F:/Github/Piano/frontend/src/retention/reelsFeedEngine.js)), Outcome & Project Changes, Referenced Project Files, Turn 13: zrob mi taka zakladke jak jest na instagramie ze infinitive scrollingiem gdzie pojawiaja s, User Request
 
+### Community 46 - "Turn 15: ale zrób tak zeby były widoczne i góry i nadole poprzednie i nastepny post /utwor na tej s"
+Cohesion: 0.40
+Nodes (5): Co zostało zmienione, Outcome & Project Changes, Referenced Project Files, Turn 15: ale zrób tak zeby były widoczne i góry i nadole poprzednie i nastepny post /utwor na tej s, User Request
+
+### Community 47 - "Turn 5: wyslij ja n serwer"
+Cohesion: 0.67
+Nodes (3): Outcome & Project Changes, Turn 5: wyslij ja n serwer, User Request
+
+### Community 48 - "Turn 8: wyslij te wszystkie zmainy na serwer"
+Cohesion: 0.67
+Nodes (3): Outcome & Project Changes, Turn 8: wyslij te wszystkie zmainy na serwer, User Request
+
 ## Knowledge Gaps
 - **37 isolated node(s):** `Kahneman & Tversky (1979) - Prospect Theory & Loss Aversion`, `Ye, Su & Cao (KDD 2022) - Stochastic Shortest Path (FSRS)`, `Yancey & Settles (KDD 2020) - Sleeping, Recovering Bandit`, `Clark et al. (2009) - Near-Misses Enhance Motivation (Neuron)`, `Csikszentmihalyi (1990) - Flow Theory` (+32 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 286 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 294 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Work-memory lessons
 
 **Preferred sources** — corroborated by past sessions; start here.
-- `CURATED_SONGS` (2× useful, score=1.994060102)
-- `App.jsx` (2× useful, score=1.992187398)
-- `CasioMidiController` (2× useful, score=1.991456295)
-- `App()` (2× useful, score=1.9890113)
-- `MasteryModal()` (2× useful, score=1.9890113)
+- `CURATED_SONGS` (2× useful, score=1.993807752)
+- `App.jsx` (2× useful, score=1.991935285)
+- `CasioMidiController` (2× useful, score=1.991204275)
+- `App()` (2× useful, score=1.988759589)
+- `MasteryModal()` (2× useful, score=1.988759589)
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `organisms/index.jsx` to `masteryTracker.js`, `App.jsx`, `Frontend Package & Vite Config`, `FallingNotesStage.jsx`, `retention.test.mjs`, `rewardEngine.js`, `Foundations.stories.jsx`, `reelsFeedEngine.js`?**
-  _High betweenness centrality (0.140) - this node is a cross-community bridge._
+- **Why does `react` connect `CourseView.jsx` to `masteryTracker.js`, `App.jsx`, `Frontend Package & Vite Config`, `retention.test.mjs`, `organisms/index.jsx`, `Foundations.stories.jsx`, `reelsFeedEngine.js`?**
+  _High betweenness centrality (0.138) - this node is a cross-community bridge._
 - **Are the 11 inferred relationships involving `App()` (e.g. with `parseRouteFromHash()` and `loadBanditState()`) actually correct?**
   _`App()` has 11 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Kahneman & Tversky (1979) - Prospect Theory & Loss Aversion`, `Ye, Su & Cao (KDD 2022) - Stochastic Shortest Path (FSRS)`, `Yancey & Settles (KDD 2020) - Sleeping, Recovering Bandit` to the rest of the system?**
   _37 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `server.py` be split into smaller, more focused modules?**
   _Cohesion score 0.05359831376091539 - nodes in this community are weakly interconnected._
-- **Why does `Conversation Memory (2026-12-16 · 9483b86c)` connect `Conversation Memory (2026-12-16 · 9483b86c)` to `Turn 6: dodaj mi takie utwory marka grechuty jak dni ktorych nie znamy, jeden osiem l jak zapomien`, `Turn 10: ale zrób tak ze jak jest odsłuch to naciska te kalwisze na klawiaturze zeby dzwiek lecial`, `Turn 12: i dodaj mi otwor różowa pantera i inne bardzo znane utowry`, `Turn 4: wyslij ja n serwer`, `Turn 7: a zrób tak zeby to pianino było na cała szerokosc ekranu jak sie gra a nie ze jest takie w`, `Turn 9: ale teraz klaiwysz nie widać zrób tak zeby było też je widać i to popraw`, `Turn 11: i dodaj mi otwor różowa pantera i inne bardzo znane utowry`, `Turn 13: zrob mi taka zakladke jak jest na instagramie ze infinitive scrollingiem gdzie pojawiaja s`, `Turn 2: zmien nazwe na inna z Piano`, `Turn 1: zainstaluj grapiphy do tego projeku zaby zapamietywac w grafie wszstykei rozmowy i funkcjo`, `Turn 3: wdróż mi wszsytkie zmiany które zaprojektowałeś w nowym dsignie zakoduj mi to ale pamietaj`?**
-  _High betweenness centrality (0.109) - this node is a cross-community bridge._
+- **Why does `Conversation Memory (2026-12-16 · 9483b86c)` connect `Conversation Memory (2026-12-16 · 9483b86c)` to `Turn 6: dodaj mi takie utwory marka grechuty jak dni ktorych nie znamy, jeden osiem l jak zapomien`, `Turn 10: ale zrób tak ze jak jest odsłuch to naciska te kalwisze na klawiaturze zeby dzwiek lecial`, `Turn 12: i dodaj mi otwor różowa pantera i inne bardzo znane utowry`, `Turn 4: wyslij ja n serwer`, `Turn 7: a zrób tak zeby to pianino było na cała szerokosc ekranu jak sie gra a nie ze jest takie w`, `Turn 11: i dodaj mi otwor różowa pantera i inne bardzo znane utowry`, `Turn 13: zrob mi taka zakladke jak jest na instagramie ze infinitive scrollingiem gdzie pojawiaja s`, `Turn 15: ale zrób tak zeby były widoczne i góry i nadole poprzednie i nastepny post /utwor na tej s`, `Turn 5: wyslij ja n serwer`, `Turn 8: wyslij te wszystkie zmainy na serwer`, `Turn 2: zmien nazwe na inna z Piano`, `Turn 1: zainstaluj grapiphy do tego projeku zaby zapamietywac w grafie wszstykei rozmowy i funkcjo`, `Turn 3: wdróż mi wszsytkie zmiany które zaprojektowałeś w nowym dsignie zakoduj mi to ale pamietaj`?**
+  _High betweenness centrality (0.115) - this node is a cross-community bridge._
 - **Should `masteryTracker.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.08941176470588236 - nodes in this community are weakly interconnected._
-- **Should `App.jsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.11184939091915837 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.0859538784067086 - nodes in this community are weakly interconnected._
+- **Why does `computeKeyboardMetrics()` connect `CourseView.jsx` to `Turn 8: wyslij te wszystkie zmainy na serwer`?**
+  _High betweenness centrality (0.113) - this node is a cross-community bridge._
