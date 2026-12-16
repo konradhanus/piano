@@ -7,8 +7,33 @@ import {
   SONG_DECADES,
 } from '../src/data/songs.js';
 
-test('Curated repertoire includes 170+ playable songs covering 1966–2026 Polish hits', () => {
-  assert.ok(CURATED_SONGS.length >= 170, `Expected >= 170 songs, got ${CURATED_SONGS.length}`);
+test('Curated repertoire includes 200+ playable songs covering Pink Panther, world icons & 1966–2026 Polish hits', () => {
+  assert.ok(CURATED_SONGS.length >= 200, `Expected >= 200 songs, got ${CURATED_SONGS.length}`);
+
+  const pinkPanther = CURATED_SONGS.find((s) => s.id === 'mancini-rozowa-pantera');
+  assert.ok(pinkPanther, 'Henry Mancini - Różowa Pantera must exist');
+  assert.equal(pinkPanther.artist, 'Henry Mancini');
+  assert.equal(pinkPanther.year, 1963);
+  assert.equal(pinkPanther.genre, 'Filmowa');
+  assert.equal(pinkPanther.decade, 'Lata 60.–70.');
+  assert.ok(pinkPanther.notes.length >= 80, 'Różowa Pantera arrangement should be full multi-section');
+
+  for (const requiredId of [
+    'zimmer-interstellar',
+    'tiersen-comptine-amelia',
+    'williams-harry-potter',
+    'williams-marsz-imperialny',
+    'rota-ojciec-chrzestny',
+    'yiruma-river-flows-in-you',
+    'lennon-imagine',
+    'queen-bohemian-rhapsody',
+    'cohen-hallelujah',
+  ]) {
+    assert.ok(
+      CURATED_SONGS.some((s) => s.id === requiredId),
+      `Expected iconic song ${requiredId} to exist`
+    );
+  }
 
   const grechuta = CURATED_SONGS.find((s) => s.id === 'grechuta-dni-ktorych-nie-znamy');
   assert.ok(grechuta, 'Marek Grechuta - Dni, których nie znamy must exist');

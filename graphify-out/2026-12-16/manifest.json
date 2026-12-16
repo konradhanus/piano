@@ -30,15 +30,15 @@
     "semantic_hash": "aa1c46b964301761fd8de37d0577d4f5"
   },
   "frontend/package.json": {
-    "mtime": 1797420906.5330255,
-    "seen": 1797421306.2202766,
-    "ast_hash": "78e7c8d7fe73d97578aba61e2f55f5b6",
+    "mtime": 1797422384.448927,
+    "seen": 1797422508.0725172,
+    "ast_hash": "afe04f4a5f70e254687ce280ad441c88",
     "semantic_hash": ""
   },
   "frontend/src/App.jsx": {
-    "mtime": 1797421566.1444733,
-    "seen": 1797421623.9407175,
-    "ast_hash": "2529d6206ad6c92d4b80f682de84e311",
+    "mtime": 1797422383.948509,
+    "seen": 1797422508.0725172,
+    "ast_hash": "2423959193504977f276f1946b8fcdc4",
     "semantic_hash": ""
   },
   "frontend/src/audio/pianoSynth.js": {
@@ -54,9 +54,9 @@
     "semantic_hash": "faf296823128f998f9939ecc8dbc51e9"
   },
   "frontend/src/components/MidiModal.jsx": {
-    "mtime": 1797418939.3527603,
-    "seen": 1797419146.1083477,
-    "ast_hash": "f1293f6920775bc7a82a298b3fd83edc",
+    "mtime": 1797422297.2521477,
+    "seen": 1797422508.0725172,
+    "ast_hash": "043150da290f1046a26350baabbbe730",
     "semantic_hash": ""
   },
   "frontend/src/components/QuestsBar.jsx": {
@@ -102,10 +102,10 @@
     "semantic_hash": "67dc6efc410027d5abeba2ab694c1dc6"
   },
   "frontend/src/midi/casioMidi.js": {
-    "mtime": 1797361020.2456913,
-    "seen": 1797411891.8607337,
-    "ast_hash": "f05b25393662ccb8399569d4e9bde106",
-    "semantic_hash": "f05b25393662ccb8399569d4e9bde106"
+    "mtime": 1797422296.7255137,
+    "seen": 1797422508.0725172,
+    "ast_hash": "52bdc5620cca282f74ad62d1172a9b03",
+    "semantic_hash": ""
   },
   "frontend/src/midi/midiParser.js": {
     "mtime": 1797176181.2569458,
@@ -162,9 +162,9 @@
     "semantic_hash": "ef00d7337c1e5aaec6248e2b09f563f1"
   },
   "frontend/src/studio/FallingNotesStage.jsx": {
-    "mtime": 1797421907.5250466,
-    "seen": 1797422064.1224394,
-    "ast_hash": "9197ffed924307ad0657518e76635df1",
+    "mtime": 1797422307.8914769,
+    "seen": 1797422508.0725172,
+    "ast_hash": "ef42bbd4b274fa4f12e18d370c74e8c6",
     "semantic_hash": ""
   },
   "frontend/src/styles/app.css": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "frontend/src/views/StudioView.jsx": {
-    "mtime": 1797420880.9208343,
-    "seen": 1797421306.2202766,
-    "ast_hash": "9743bd040a18e3a6c802feec3f7b95df",
+    "mtime": 1797422297.5079563,
+    "seen": 1797422508.0725172,
+    "ast_hash": "5ba3aeac719083657b9263e198fdda7d",
     "semantic_hash": ""
   },
   "frontend/src/views/YouTubeView.jsx": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "graphify-out/memory/conv_20261216_9483b86c.md": {
-    "mtime": 1797422098.439742,
-    "seen": 1797422101.476061,
-    "ast_hash": "49b4aa0d80ff235edf4b7f70c5837b4b",
+    "mtime": 1797422618.2631826,
+    "seen": 1797422621.2743337,
+    "ast_hash": "e9ac90d66f2103e4b3db51e09540d645",
     "semantic_hash": ""
   },
   "graphify-out/memory/query_20261216_104711_9b8b323a_brand_rename__klawisz____piano_studio_across_entir.md": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "frontend/src/views/ProgressView.jsx": {
-    "mtime": 1797418939.1133585,
-    "seen": 1797419146.1093473,
-    "ast_hash": "cb5f6f9cc0bf54e6fd3cabc19b8640c4",
+    "mtime": 1797422365.3890731,
+    "seen": 1797422508.0725172,
+    "ast_hash": "a7958ad78ef5be1ea3a94e977c2ec9ae",
     "semantic_hash": ""
   },
   "graphify-out/memory/query_20261216_110538_ffbca067_implemented_piano_studio_atelier_v2_1_1_across_all.md": {
@@ -483,6 +483,18 @@
     "mtime": 1797422060.5197556,
     "seen": 1797422064.1224394,
     "ast_hash": "09d8d6a5b3dd5acbd0667da5c12015e2",
+    "semantic_hash": ""
+  },
+  "frontend/tests/midi.test.mjs": {
+    "mtime": 1797422384.1952014,
+    "seen": 1797422508.0725172,
+    "ast_hash": "becaf72e9c77f893ba52ac2c9e62e0db",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_120142_e629984d_casio_keyboard_audio_routing_in_demo_mode_and_brow.md": {
+    "mtime": 1797422502.212768,
+    "seen": 1797422508.0725172,
+    "ast_hash": "2ecbbcf52045df1cb23cfb917adc06ef",
     "semantic_hash": ""
   }
 }

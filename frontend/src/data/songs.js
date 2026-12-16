@@ -1,17 +1,23 @@
 /**
- * Curated Library of 172 Iconic Piano Songs arranged specifically for the 61-key Casio LK-280.
+ * Curated Library of 202 Iconic Piano Songs arranged specifically for the 61-key Casio LK-280.
  * Includes 135 beloved Polish songs across 1966–2026 (Marek Grechuta, Jeden Osiem L, Perfect,
  * Lady Pank, Maanam, Kult, Dżem, sanah, Dawid Podsiadło, Kortez, Taco Hemingway, Kwiat Jabłoni,
- * Sobel, Męskie Granie and more), 11 Polish carols, classical masterworks, film themes & folk pieces.
+ * Sobel, Męskie Granie and more), 30 iconic world film soundtracks & global hits (Różowa Pantera,
+ * Interstellar, Amelia, Harry Potter, Star Wars, Ojciec Chrzestny, River Flows in You, Imagine,
+ * Bohemian Rhapsody, Let It Be, Hallelujah, Clocks, Take On Me, The Final Countdown), 11 Polish
+ * carols, classical masterworks & traditional folk pieces.
  */
 
 import { buildSong, decadeFromYear } from './songBuilder.js';
 import { POLISH_CAROLS } from './polishCarols.js';
 import { POLISH_HITS_CLASSIC } from './polishHitsClassic.js';
 import { POLISH_HITS_MODERN } from './polishHitsModern.js';
+import { WORLD_HITS } from './worldHits.js';
 
 export const SONG_GENRES = [
   'Wszystkie',
+  'Filmowa',
+  'Światowe hity',
   'Poezja śpiewana',
   'Polski Rock',
   'Polski Pop',
@@ -21,7 +27,6 @@ export const SONG_GENRES = [
   'Disco i biesiadne',
   'Kolędy polskie',
   'Klasyka',
-  'Filmowa',
   'Tradycyjne',
 ];
 
@@ -1428,6 +1433,7 @@ const LEGACY_BASE_SONGS = [
 ];
 
 export const CURATED_SONGS = [
+  ...WORLD_HITS,
   ...POLISH_HITS_CLASSIC,
   ...POLISH_HITS_MODERN,
   ...LEGACY_BASE_SONGS.map(normalizeLegacySong),
