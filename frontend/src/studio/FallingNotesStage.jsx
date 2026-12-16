@@ -299,14 +299,15 @@ export default function FallingNotesStage({
   }, [seekVersion, seekTargetSec, isTargetHand]);
 
   useEffect(() => {
-    masteryTracker.setPlaybackState(isPlaying, mode);
+    masteryTracker.setActiveSong(song?.id || null);
+    masteryTracker.setPlaybackState(isPlaying, mode, song?.id || null);
     if (!isPlaying) {
       casioMidi.allLightsOff();
       pianoSynth.allNotesOff();
       setCountdown(0);
     }
     return () => masteryTracker.setPlaybackState(false, 'wait');
-  }, [isPlaying, mode]);
+  }, [isPlaying, mode, song?.id]);
 
   // Process a user key press (from Casio LK-280 USB MIDI, mouse/touch, or QWERTY)
   const handleUserNoteOn = useCallback(

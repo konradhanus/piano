@@ -392,6 +392,7 @@ export function loadMasteryData() {
     todaySeconds: 0,
     dailyGoalSec: 300,
     dailyHistory: {},
+    songPracticeSeconds: {},
     streakFreezes: 1,
     frozenDays: [],
     longestStreak: 0,
@@ -423,6 +424,10 @@ export function loadMasteryData() {
       todaySeconds: dailyHistory[today]?.seconds ?? todaySeconds,
       dailyGoalSec: Math.max(60, Number(parsed?.dailyGoalSec) || 300),
       dailyHistory,
+      songPracticeSeconds:
+        parsed?.songPracticeSeconds && typeof parsed.songPracticeSeconds === 'object'
+          ? { ...parsed.songPracticeSeconds }
+          : {},
       streakFreezes: parsed?.streakFreezes !== undefined ? Math.max(0, Math.min(3, Number(parsed.streakFreezes))) : 1,
       frozenDays: Array.isArray(parsed?.frozenDays) ? parsed.frozenDays : [],
       longestStreak: Math.max(0, Number(parsed?.longestStreak) || 0),
@@ -451,6 +456,10 @@ export function saveMasteryData(data) {
         todaySeconds: Math.max(0, Number(data.todaySeconds) || 0),
         dailyGoalSec: Math.max(60, Number(data.dailyGoalSec) || 300),
         dailyHistory: pruned,
+        songPracticeSeconds:
+          data.songPracticeSeconds && typeof data.songPracticeSeconds === 'object'
+            ? data.songPracticeSeconds
+            : {},
         streakFreezes: Math.max(0, Math.min(3, Number(data.streakFreezes ?? 1))),
         frozenDays: Array.isArray(data.frozenDays) ? data.frozenDays.slice(-120) : [],
         longestStreak: Math.max(0, Number(data.longestStreak) || 0),

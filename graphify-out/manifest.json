@@ -30,15 +30,15 @@
     "semantic_hash": "aa1c46b964301761fd8de37d0577d4f5"
   },
   "frontend/package.json": {
-    "mtime": 1797422384.448927,
-    "seen": 1797422508.0725172,
-    "ast_hash": "afe04f4a5f70e254687ce280ad441c88",
+    "mtime": 1797432867.2104447,
+    "seen": 1797433007.350123,
+    "ast_hash": "8abdb1620b22f6e4c6efe08540046942",
     "semantic_hash": ""
   },
   "frontend/src/App.jsx": {
-    "mtime": 1797422383.948509,
-    "seen": 1797422508.0725172,
-    "ast_hash": "2423959193504977f276f1946b8fcdc4",
+    "mtime": 1797432866.6938176,
+    "seen": 1797433007.350123,
+    "ast_hash": "caad2eb5254c3da228a4ebc969d46ec0",
     "semantic_hash": ""
   },
   "frontend/src/audio/pianoSynth.js": {
@@ -162,15 +162,15 @@
     "semantic_hash": "ef00d7337c1e5aaec6248e2b09f563f1"
   },
   "frontend/src/studio/FallingNotesStage.jsx": {
-    "mtime": 1797422307.8914769,
-    "seen": 1797422508.0725172,
-    "ast_hash": "ef42bbd4b274fa4f12e18d370c74e8c6",
+    "mtime": 1797432674.455373,
+    "seen": 1797433007.350123,
+    "ast_hash": "408010fd13bc1cb3663f6aa802a583e3",
     "semantic_hash": ""
   },
   "frontend/src/styles/app.css": {
-    "mtime": 1797422797.1125896,
-    "seen": 1797422900.3327825,
-    "ast_hash": "9adba21b072ede7cb3718e2f08148d9d",
+    "mtime": 1797432866.9565864,
+    "seen": 1797433007.350123,
+    "ast_hash": "aef1e19dbfa94dc1144b65518e0c239f",
     "semantic_hash": ""
   },
   "frontend/src/styles/base.css": {
@@ -192,10 +192,10 @@
     "semantic_hash": ""
   },
   "frontend/src/utils/masteryTracker.js": {
-    "mtime": 1797360895.5046694,
-    "seen": 1797411891.8607337,
-    "ast_hash": "e1f96a56adafe407add591f9526d988e",
-    "semantic_hash": "e1f96a56adafe407add591f9526d988e"
+    "mtime": 1797432674.1637356,
+    "seen": 1797433007.350123,
+    "ast_hash": "6aa9019399b46f077b1b56b37230e7b3",
+    "semantic_hash": ""
   },
   "frontend/src/utils/musicTheory.js": {
     "mtime": 1797176180.9312408,
@@ -204,10 +204,10 @@
     "semantic_hash": "2b4cde637da729226756a7beade9cf2e"
   },
   "frontend/src/utils/storage.js": {
-    "mtime": 1797361649.7692957,
-    "seen": 1797411891.8607337,
-    "ast_hash": "40e42d02b3811ee4b1b43c90d2f838ff",
-    "semantic_hash": "40e42d02b3811ee4b1b43c90d2f838ff"
+    "mtime": 1797432673.9014447,
+    "seen": 1797433007.350123,
+    "ast_hash": "64fe003d4ca860125b5cc8985c2a8de3",
+    "semantic_hash": ""
   },
   "frontend/src/views/CourseView.jsx": {
     "mtime": 1797418938.8713868,
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "graphify-out/memory/conv_20261216_9483b86c.md": {
-    "mtime": 1797422618.2631826,
-    "seen": 1797422621.2743337,
-    "ast_hash": "e9ac90d66f2103e4b3db51e09540d645",
+    "mtime": 1797422964.1388056,
+    "seen": 1797422967.2317245,
+    "ast_hash": "0e35ff5a952712062c7146f4cebb3acb",
     "semantic_hash": ""
   },
   "graphify-out/memory/query_20261216_104711_9b8b323a_brand_rename__klawisz____piano_studio_across_entir.md": {
@@ -507,6 +507,36 @@
     "mtime": 1797422897.3774254,
     "seen": 1797422900.3327825,
     "ast_hash": "dbc12469c3666ce9f4b0597e9b798494",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/ReelPreviewCanvas.jsx": {
+    "mtime": 1797432819.4078343,
+    "seen": 1797433007.350123,
+    "ast_hash": "5c9e17039e3f72eb066d61efe439b28f",
+    "semantic_hash": ""
+  },
+  "frontend/src/retention/reelsFeedEngine.js": {
+    "mtime": 1797432740.4260135,
+    "seen": 1797433007.350123,
+    "ast_hash": "78c94ca48f68ca900e4029e7244f382e",
+    "semantic_hash": ""
+  },
+  "frontend/src/views/ReelsFeedView.jsx": {
+    "mtime": 1797432819.7866907,
+    "seen": 1797433007.350123,
+    "ast_hash": "c8329a00085d77112dd76757211f8e18",
+    "semantic_hash": ""
+  },
+  "frontend/tests/reelsFeed.test.mjs": {
+    "mtime": 1797432740.6821804,
+    "seen": 1797433007.350123,
+    "ast_hash": "89ad794f2a51dfac1e71c19bf6ac368e",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261216_145640_9773575b_odkrywaj_instagram_tiktok_infinite_scroll_reels_fe.md": {
+    "mtime": 1797433000.505666,
+    "seen": 1797433007.350123,
+    "ast_hash": "5fa0201e8beeecd0a58dd25aadef7612",
     "semantic_hash": ""
   }
 }

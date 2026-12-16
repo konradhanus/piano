@@ -40,6 +40,7 @@ import { rollMysteryDrop } from './retention/rewardEngine.js';
 import { launchConfetti } from './retention/rhythmScoring.js';
 import { selectRecoveringBanditTrigger } from './retention/recommenderBandit.js';
 import StudioView from './views/StudioView.jsx';
+import ReelsFeedView from './views/ReelsFeedView.jsx';
 import CourseView from './views/CourseView.jsx';
 import LibraryView from './views/LibraryView.jsx';
 import YouTubeView from './views/YouTubeView.jsx';
@@ -48,12 +49,14 @@ import MidiModal from './components/MidiModal.jsx';
 
 const NAV_ITEMS = [
   { id: 'studio', label: 'Ćwicz' },
+  { id: 'odkrywaj', label: 'Odkrywaj' },
   { id: 'utwory', label: 'Repertuar' },
   { id: 'kurs', label: 'Kurs i Trener' },
   { id: 'postep', label: 'Postęp' },
 ];
 
 function routeToHash({ tab, repertoireSub = 'catalog', progressTab = 'ritual' }) {
+  if (tab === 'odkrywaj') return '#odkrywaj';
   if (tab === 'utwory') return repertoireSub === 'import' ? '#youtube' : '#utwory';
   if (tab === 'postep') {
     if (progressTab === 'clock') return '#postep-zegar';
@@ -66,6 +69,9 @@ function routeToHash({ tab, repertoireSub = 'catalog', progressTab = 'ritual' })
 
 function parseRouteFromHash() {
   const raw = (window.location.hash || '#studio').replace('#', '').toLowerCase();
+  if (raw === 'odkrywaj' || raw === 'reels' || raw === 'feed') {
+    return { tab: 'odkrywaj', repertoireSub: 'catalog', progressTab: 'ritual' };
+  }
   if (raw === 'youtube' || raw === 'import') {
     return { tab: 'utwory', repertoireSub: 'import', progressTab: 'ritual' };
   }
@@ -641,6 +647,8 @@ export default function App() {
         className={`main-content ${
           activeTab === 'studio'
             ? 'main-content--studio'
+            : activeTab === 'odkrywaj'
+            ? 'main-content--reels'
             : activeTab === 'postep'
             ? 'main-content--progress'
             : ''
@@ -672,6 +680,22 @@ export default function App() {
             isFavorite={favorites.includes(activeSong?.id)}
             onToggleFavorite={() => handleToggleFavorite(activeSong?.id)}
             mastery={mastery}
+          />
+        )}
+
+        {activeTab === 'odkrywaj' && (
+          <ReelsFeedView
+            songs={allAvailableSongs}
+            progress={progress}
+            fsrsCards={fsrsCards}
+            favorites={favorites}
+            mastery={mastery}
+            glickoRating={glicko?.rating || 1200}
+            stageTheme={prefs.stageTheme || 'ribbon'}
+            notation={prefs.notation || 'pl'}
+            midiState={midiState}
+            onSelectSong={handleSelectSong}
+            onToggleFavorite={handleToggleFavorite}
           />
         )}
 

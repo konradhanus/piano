@@ -76,6 +76,11 @@ class MasteryTracker {
     // Habit & Streak state (auto-applies Streak Freeze if user returned after a short gap)
     const evaluated = applyAutomaticStreakFreeze(initial, this.todayKey);
     this.dailyHistory = evaluated.state.dailyHistory;
+    this.songPracticeSeconds =
+      initial.songPracticeSeconds && typeof initial.songPracticeSeconds === 'object'
+        ? { ...initial.songPracticeSeconds }
+        : {};
+    this.activeSongId = null;
     this.dailyGoalSec = evaluated.state.dailyGoalSec;
     this.streakFreezes = evaluated.state.streakFreezes;
     this.frozenDays = evaluated.state.frozenDays;
@@ -157,6 +162,7 @@ class MasteryTracker {
       todaySeconds: this.todaySeconds,
       dailyGoalSec: this.dailyGoalSec,
       dailyHistory: this.dailyHistory,
+      songPracticeSeconds: this.songPracticeSeconds,
       streakFreezes: this.streakFreezes,
       frozenDays: this.frozenDays,
       longestStreak: this.longestStreak,
@@ -248,12 +254,27 @@ class MasteryTracker {
   /**
    * Update active Studio transport state so Rhythm play counts smoothly and Demo never counts.
    */
-  setPlaybackState(active, mode = 'wait') {
+  setPlaybackState(active, mode = 'wait', songId = undefined) {
     this.playbackActive = Boolean(active);
     this.playbackMode = mode;
+    if (songId !== undefined) {
+      this.activeSongId = songId || null;
+    }
     if (!active) {
       this._persist();
     }
+  }
+
+  /**
+   * Track which song is currently loaded in Studio so active playing seconds accumulate per song.
+   */
+  setActiveSong(songId) {
+    this.activeSongId = songId || null;
+  }
+
+  getSongPracticeSeconds(songId) {
+    if (!songId) return 0;
+    return Math.max(0, Number(this.songPracticeSeconds[songId]) || 0);
   }
 
   reset() {
@@ -261,6 +282,7 @@ class MasteryTracker {
     this.todayKey = getTodayKey();
     this.todaySeconds = 0;
     this.dailyHistory = { [this.todayKey]: { seconds: 0, notesHit: 0, songsCompleted: 0 } };
+    this.songPracticeSeconds = {};
     this.frozenDays = [];
     this.longestStreak = 0;
     this.streakFreezes = 1;
@@ -311,6 +333,10 @@ class MasteryTracker {
       this.todaySeconds += dtSec;
       this._ensureTodayEntry();
       this.dailyHistory[this.todayKey].seconds = this.todaySeconds;
+      if (this.activeSongId) {
+        this.songPracticeSeconds[this.activeSongId] =
+          (Number(this.songPracticeSeconds[this.activeSongId]) || 0) + dtSec;
+      }
 
       if (now - this._lastSaveAt >= 5000) {
         this._lastSaveAt = now;
@@ -349,6 +375,7 @@ class MasteryTracker {
       habit,
       micro,
       dailyHistory: this.dailyHistory,
+      songPracticeSeconds: { ...this.songPracticeSeconds },
       frozenDays: this.frozenDays,
       todayKey: this.todayKey,
       freezeJustTriggered: this.freezeJustTriggered,

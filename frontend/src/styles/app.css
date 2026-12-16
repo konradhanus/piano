@@ -212,6 +212,20 @@
   gap: 20px;
 }
 
+.main-content--reels {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  flex: 1 1 0;
+  height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
+  max-height: calc(100vh - var(--topbar-h));
+  max-height: calc(100dvh - var(--topbar-h));
+  overflow: hidden;
+}
+
 /* ══ ATOMS: BUTTONS, INPUTS, TOGGLES, SUB-TABS ════════════════════════════ */
 
 .btn {
@@ -2691,6 +2705,476 @@
   color: var(--at-muted);
 }
 
+/* ══ SCREEN 11: ODKRYWAJ — INFINITE REELS DISCOVERY FEED ══════════════════ */
+
+.reels-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--at-ebony);
+  --reel-square: clamp(300px, min(580px, calc(100dvh - var(--topbar-h) - 240px), calc(100vw - 128px)), 610px);
+}
+
+.reels-topbar {
+  flex-shrink: 0;
+  height: 44px;
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--at-rule);
+}
+
+.reels-modes {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.reels-mode-tab {
+  border: none;
+  border-bottom: 1.5px solid transparent;
+  background: transparent;
+  padding: 10px 0 8px;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--at-felt);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.reels-mode-tab:hover {
+  color: var(--at-ivory);
+}
+
+.reels-mode-tab--active {
+  color: var(--at-ivory);
+  font-weight: 600;
+  border-bottom-color: var(--at-brass);
+}
+
+.reels-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.reels-counter {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--at-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reels-algo-btn {
+  border: 1px solid var(--at-edge);
+  background: var(--at-walnut);
+  color: var(--at-felt);
+  border-radius: var(--radius-2);
+  padding: 4px 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.reels-algo-btn:hover,
+.reels-algo-btn--open {
+  color: var(--at-ivory);
+  border-color: var(--at-brass);
+}
+
+.reels-algo-popover {
+  position: absolute;
+  top: 52px;
+  right: max(24px, calc(50% - 390px));
+  z-index: 30;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  background: var(--at-keybed);
+  border: 1px solid var(--at-edge);
+  border-radius: var(--radius-4);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 20px 44px rgba(13, 12, 10, 0.72);
+}
+
+.reels-algo-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--at-ivory);
+}
+
+.reels-algo-popover__desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--at-felt);
+  margin: 0;
+}
+
+.reels-algo-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 0;
+  border-top: 1px solid var(--at-rule);
+  border-bottom: 1px solid var(--at-rule);
+}
+
+.reels-algo-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--at-muted);
+}
+
+.reels-algo-row strong {
+  color: var(--at-ivory);
+  font-weight: 600;
+  text-align: right;
+}
+
+.reels-algo-popover__foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Vertical Snap-Scroll Feed Container */
+.reels-scroller {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: var(--at-edge) transparent;
+}
+
+.reel-slide {
+  height: 100%;
+  min-height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 20px;
+  box-sizing: border-box;
+}
+
+.reel-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  max-width: 100%;
+}
+
+/* Instagram-Style Square Concert Card */
+.reel-card {
+  width: var(--reel-square);
+  max-width: calc(100vw - 96px);
+  background: var(--at-walnut);
+  border: 1px solid var(--at-rule);
+  border-radius: var(--radius-5);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.reel-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--at-rule);
+  min-height: 38px;
+}
+
+.reel-reason {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--at-brass);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reel-reason--explore {
+  color: var(--at-steel);
+}
+
+.reel-head-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--at-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.reel-card__square {
+  position: relative;
+  width: 100%;
+  height: var(--reel-square);
+  background: var(--at-stage);
+  overflow: hidden;
+}
+
+.reel-stage-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  outline: none;
+}
+
+.reel-stage-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.reel-stage-placeholder {
+  position: absolute;
+  inset: 0;
+  background: var(--at-stage);
+}
+
+.reel-audio-prompt {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  border: 1px solid var(--at-brass);
+  background: rgba(19, 18, 16, 0.9);
+  color: var(--at-ivory);
+  border-radius: var(--radius-3);
+  padding: 7px 14px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.reel-pause-indicator {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  background: rgba(19, 18, 16, 0.84);
+  border: 1px solid var(--at-edge);
+  color: var(--at-ivory);
+  border-radius: var(--radius-3);
+  padding: 8px 18px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.reel-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(238, 235, 228, 0.12);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.reel-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--at-brass);
+  transform-origin: left center;
+  transition: transform 0.1s linear;
+}
+
+.reel-card__foot {
+  padding: 13px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  border-top: 1px solid var(--at-rule);
+}
+
+.reel-card__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.reel-card__titles {
+  min-width: 0;
+}
+
+.reel-card__title {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--at-ivory);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.reel-card__artist {
+  font-size: 13px;
+  color: var(--at-felt);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reel-stats-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--at-rule);
+}
+
+.reel-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.reel-stat__label {
+  font-size: 11px;
+  color: var(--at-muted);
+}
+
+.reel-stat__val {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--at-ivory);
+  white-space: nowrap;
+}
+
+.reel-stat__val--mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reel-diff-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.reel-pip {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--at-edge);
+}
+
+.reel-pip--on {
+  background: var(--at-brass);
+}
+
+/* Right-Side Instagram / TikTok Action Rail */
+.reel-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.reel-rail-btn {
+  width: 54px;
+  min-height: 50px;
+  padding: 6px 4px;
+  border-radius: var(--radius-3);
+  border: 1px solid var(--at-rule);
+  background: var(--at-walnut);
+  color: var(--at-felt);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.reel-rail-btn:hover:not(:disabled) {
+  border-color: var(--at-edge-hi);
+  background: var(--at-keybed);
+  color: var(--at-ivory);
+}
+
+.reel-rail-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.reel-rail-btn--fav {
+  border-color: var(--at-brass);
+  color: var(--at-brass);
+}
+
+.reel-rail-btn--on {
+  color: var(--at-ivory);
+}
+
+.reel-rail-btn__icon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.reel-rail-btn__lbl {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.reel-rail-sep {
+  width: 24px;
+  height: 1px;
+  background: var(--at-rule);
+  margin: 2px 0;
+}
+
 /* ══ RESPONSIVE BREAKPOINTS ═══════════════════════════════════════════════ */
 
 @media (max-width: 1120px) {
@@ -2733,6 +3217,26 @@
     grid-template-columns: 1fr;
     flex-direction: column;
     align-items: stretch;
+  }
+  .reels-shell {
+    --reel-square: min(calc(100vw - 28px), calc(100dvh - var(--topbar-h) - 290px));
+  }
+  .reel-stage-row {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .reel-card {
+    max-width: calc(100vw - 28px);
+  }
+  .reel-rail {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .reel-rail-sep {
+    display: none;
+  }
+  .reels-counter {
+    display: none;
   }
   .progress-kpis,
   .storm-hud {
