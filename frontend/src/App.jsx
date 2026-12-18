@@ -10,7 +10,9 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CURATED_SONGS } from './data/songs.js';
+import { clampTier, getSongArrangement } from './data/arrangementEngine.js';
 import { ALL_LESSONS } from './data/course.js';
+import { computePianistProfile, recommendTierForSong } from './retention/skillAnalytics.js';
 import { casioMidi } from './midi/casioMidi.js';
 import { pianoSynth } from './audio/pianoSynth.js';
 import {
@@ -19,6 +21,7 @@ import {
 } from './utils/masteryTracker.js';
 import {
   getTodayKey,
+  loadAttempts,
   loadBanditState,
   loadCustomCategories,
   loadFavorites,
@@ -64,6 +67,7 @@ function routeToHash({ tab, repertoireSub = 'catalog', progressTab = 'ritual' })
   if (tab === 'postep') {
     if (progressTab === 'clock') return '#postep-zegar';
     if (progressTab === 'collection') return '#postep-brzmienia';
+    if (progressTab === 'analytics') return '#postep-analityka';
     return '#postep';
   }
   if (tab === 'kurs') return '#kurs';
@@ -83,6 +87,9 @@ function parseRouteFromHash() {
   }
   if (raw === 'postep-brzmienia' || raw === 'collection') {
     return { tab: 'postep', repertoireSub: 'catalog', progressTab: 'collection' };
+  }
+  if (raw === 'postep-analityka' || raw === 'analytics') {
+    return { tab: 'postep', repertoireSub: 'catalog', progressTab: 'analytics' };
   }
   if (raw === 'postep') {
     return { tab: 'postep', repertoireSub: 'catalog', progressTab: 'ritual' };
@@ -116,6 +123,7 @@ export default function App() {
 
   const [prefs, setPrefs] = useState(loadPrefs);
   const [progress, setProgress] = useState(loadProgress);
+  const [attempts, setAttempts] = useState(loadAttempts);
   const [fsrsCards, setFsrsCards] = useState(loadFsrsCards);
   const [glicko, setGlicko] = useState(loadGlickoState);
   const [rewards, setRewards] = useState(loadRewards);
@@ -129,9 +137,10 @@ export default function App() {
   const [favorites, setFavorites] = useState(loadFavorites);
   const [customCategories, setCustomCategories] = useState(loadCustomCategories);
 
-  const [activeSong, setActiveSong] = useState(
-    () => CURATED_SONGS.find((s) => s.id === 'oda-do-radosci') || CURATED_SONGS[0]
-  );
+  const [activeSong, setActiveSong] = useState(() => {
+    const base = CURATED_SONGS.find((s) => s.id === 'oda-do-radosci') || CURATED_SONGS[0];
+    return getSongArrangement(base, base?.defaultTier || 1) || base;
+  });
   const [activeLesson, setActiveLesson] = useState(null);
 
   const [backendHealth, setBackendHealth] = useState(null);
@@ -143,6 +152,7 @@ export default function App() {
     repertoireSub: initialRoute.repertoireSub,
     progressTab: initialRoute.progressTab,
     songId: activeSong?.id || null,
+    songTier: activeSong?.tier || null,
     lessonId: null,
     midiModalOpen: false,
   });
@@ -151,6 +161,7 @@ export default function App() {
     repertoireSub,
     progressTab: progressInitialTab,
     songId: activeSong?.id || null,
+    songTier: activeSong?.tier || null,
     lessonId: activeLesson?.id || null,
     midiModalOpen,
   };
@@ -168,6 +179,7 @@ export default function App() {
       cur.repertoireSub === entry.repertoireSub &&
       cur.progressTab === entry.progressTab &&
       cur.songId === entry.songId &&
+      cur.songTier === entry.songTier &&
       cur.lessonId === entry.lessonId &&
       Boolean(cur.midiModalOpen) === Boolean(entry.midiModalOpen);
     if (!sameEntry) {
@@ -183,6 +195,8 @@ export default function App() {
         tabId === 'postep' ? sub || 'ritual' : routeStateRef.current.progressTab;
       const nextSongId =
         'songId' in extra ? extra.songId : routeStateRef.current.songId;
+      const nextSongTier =
+        'songTier' in extra ? extra.songTier : routeStateRef.current.songTier;
       const nextLessonId =
         'lessonId' in extra ? extra.lessonId : tabId === 'studio' ? routeStateRef.current.lessonId : null;
 
@@ -196,6 +210,7 @@ export default function App() {
         repertoireSub: nextRepertoireSub,
         progressTab: nextProgressTab,
         songId: nextSongId,
+        songTier: nextSongTier,
         lessonId: nextLessonId,
         midiModalOpen: false,
       });
@@ -242,7 +257,13 @@ export default function App() {
       setActiveLesson(null);
       if (r.songId) {
         const foundSong = allSongsRef.current.find((s) => s.id === r.songId);
-        if (foundSong) setActiveSong(foundSong);
+        if (foundSong) {
+          const resolved =
+            r.songTier && (!foundSong.source || foundSong.source === 'curated')
+              ? getSongArrangement(foundSong, clampTier(r.songTier))
+              : foundSong;
+          setActiveSong(resolved || foundSong);
+        }
       }
     };
 
@@ -387,13 +408,54 @@ export default function App() {
     }
   }, [todayTenSecBucket, todayGoalMetFlag, handleQuestEvent]);
 
+  const pianistProfile = useMemo(
+    () =>
+      computePianistProfile({
+        songs: CURATED_SONGS,
+        progress,
+        attempts,
+        glickoRating: glicko?.rating || 1200,
+      }),
+    [progress, attempts, glicko?.rating]
+  );
+
   const handleSelectSong = useCallback(
-    (song) => {
+    (song, requestedTier = null) => {
+      if (!song) return;
+      let resolved = song;
+      let resolvedTier = song.tier || null;
+      if (!song.source || song.source === 'curated') {
+        const base = CURATED_SONGS.find((s) => s.id === (song.baseSongId || song.id)) || song;
+        if (requestedTier !== null && requestedTier !== undefined) {
+          resolvedTier = clampTier(requestedTier);
+        } else if (song.tier && song.arrangementId && song.notes?.length) {
+          resolvedTier = clampTier(song.tier);
+        } else {
+          resolvedTier = recommendTierForSong(base, { pianistProfile, progress, attempts }).tier;
+        }
+        resolved = getSongArrangement(base, resolvedTier) || base;
+      }
       setActiveLesson(null);
-      setActiveSong(song);
-      navigateTo('studio', null, { songId: song?.id || null, lessonId: null });
+      setActiveSong(resolved);
+      navigateTo('studio', null, { songId: resolved?.id || null, songTier: resolvedTier, lessonId: null });
     },
-    [navigateTo]
+    [navigateTo, pianistProfile, progress, attempts]
+  );
+
+  const handleChangeSongTier = useCallback(
+    (nextTier) => {
+      if (!activeSong || activeLesson) return;
+      if (activeSong.source && activeSong.source !== 'curated') return;
+      const base = CURATED_SONGS.find((s) => s.id === (activeSong.baseSongId || activeSong.id)) || activeSong;
+      const t = clampTier(nextTier);
+      const resolved = getSongArrangement(base, t);
+      if (!resolved) return;
+      casioMidi.allLightsOff();
+      pianoSynth.allNotesOff();
+      setActiveSong(resolved);
+      navigateTo('studio', null, { songId: resolved.id, songTier: t, lessonId: null });
+    },
+    [activeSong, activeLesson, navigateTo]
   );
 
   const handleStartLesson = useCallback(
@@ -697,7 +759,9 @@ export default function App() {
             onUpdatePrefs={handleUpdatePrefs}
             midiState={midiState}
             onOpenLibrary={() => navigateTo('utwory', 'catalog')}
+            onOpenAnalytics={() => navigateTo('postep', 'analytics')}
             onSelectSong={handleSelectSong}
+            onChangeSongTier={handleChangeSongTier}
             allSongs={allAvailableSongs}
             glickoRating={glicko?.rating || 1200}
             favorites={favorites}
@@ -705,6 +769,9 @@ export default function App() {
             onChangeYouTubePreset={handleChangeYouTubePreset}
             onProgressUpdated={setProgress}
             progress={progress}
+            attempts={attempts}
+            onAttemptsUpdated={setAttempts}
+            pianistProfile={pianistProfile}
             fsrsCards={fsrsCards}
             onFsrsUpdated={setFsrsCards}
             rewards={rewards}
@@ -721,6 +788,8 @@ export default function App() {
           <ReelsFeedView
             songs={allAvailableSongs}
             progress={progress}
+            attempts={attempts}
+            pianistProfile={pianistProfile}
             fsrsCards={fsrsCards}
             favorites={favorites}
             mastery={mastery}
@@ -739,6 +808,8 @@ export default function App() {
             customSongs={customSongs}
             localMidis={localMidis}
             progress={progress}
+            attempts={attempts}
+            pianistProfile={pianistProfile}
             fsrsCards={fsrsCards}
             glickoRating={glicko?.rating || 1200}
             onSelectSong={handleSelectSong}
@@ -796,6 +867,11 @@ export default function App() {
             mastery={mastery}
             questsState={questsState}
             rewards={rewards}
+            songs={CURATED_SONGS}
+            progress={progress}
+            attempts={attempts}
+            pianistProfile={pianistProfile}
+            onSelectSong={handleSelectSong}
             activeVoice={prefs.synthVoice || 'acoustic'}
             activeTheme={prefs.stageTheme || 'ribbon'}
             onSelectVoice={(voiceId) => handleUpdatePrefs({ synthVoice: voiceId })}

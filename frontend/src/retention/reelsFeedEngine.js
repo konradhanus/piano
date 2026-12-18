@@ -69,7 +69,7 @@ export function createDefaultReelsProfile(nowMs = Date.now()) {
     artistAffinity: {},
     decadeAffinity: {},
     tempoAffinity: { slow: 0, medium: 0, upbeat: 0 },
-    difficultyAffinity: { 1: 0, 2: 0, 3: 0, 4: 0 },
+    difficultyAffinity: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
     songStats: {},
     totalInteractions: 0,
     totalWatchMs: 0,

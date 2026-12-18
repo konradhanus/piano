@@ -9,13 +9,20 @@ import { formatTime } from '../utils/musicTheory.js';
 import { getMemoryStatus, getRustingSongs } from '../retention/fsrsEngine.js';
 import { rankRecommendedSongs } from '../retention/recommenderBandit.js';
 import { SONG_GENRES, SONG_DECADES, DECADE_HEADINGS } from '../data/songs.js';
-
-const DIFFICULTY_LABELS = {
-  1: 'Początkujący',
-  2: 'Podstawowy',
-  3: 'Średni',
-  4: 'Zaawansowany',
-};
+import {
+  DIFFICULTY_LABELS,
+  getSongArrangement,
+  getTierMeta,
+} from '../data/arrangementEngine.js';
+import {
+  analyzeTierProgress,
+  formatRelativeDatePl,
+  getArrangementScore,
+  getSongTierStatusMap,
+  recommendTierForSong,
+} from '../retention/skillAnalytics.js';
+import { SongDetailPanel, TierLadderControl } from '../components/SongTierLadder.jsx';
+import { TrendIndicator } from '../components/ProgressCharts.jsx';
 
 const FAVORITES_FILTER_ID = '__favorites__';
 const OWN_FILTER_ID = '__own__';
@@ -45,6 +52,8 @@ export default function LibraryView({
   customSongs,
   localMidis,
   progress,
+  attempts = [],
+  pianistProfile = null,
   fsrsCards = {},
   glickoRating = 1200,
   onSelectSong,
@@ -61,9 +70,12 @@ export default function LibraryView({
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Wszystkie');
   const [decadeFilter, setDecadeFilter] = useState('Wszystkie lata');
-  const [diffFilter, setDiffFilter] = useState(0);
+  const [diffFilter, setDiffFilter] = useState(0); // 0 = auto matched, 1..5 = preview tier
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'played' | 'mastered' | 'unplayed'
   const [groupBy, setGroupBy] = useState('decade'); // 'decade' | 'genre' | 'flat'
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
+  const [selectedTierBySong, setSelectedTierBySong] = useState({});
+  const [expandedSongId, setExpandedSongId] = useState(null);
 
   const [creatingCat, setCreatingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
@@ -125,6 +137,30 @@ export default function LibraryView({
     }
   }, [decadeFilter, category, query]);
 
+  const getSongStatusMap = (s) =>
+    getSongTierStatusMap(progress, s.id, s.defaultTier || s.difficulty || 2);
+
+  const recMap = useMemo(() => {
+    const map = new Map();
+    for (const s of allSongs) {
+      if (!s.source || s.source === 'curated') {
+        map.set(s.id, recommendTierForSong(s, { pianistProfile, progress, attempts }));
+      }
+    }
+    return map;
+  }, [allSongs, pianistProfile, progress, attempts]);
+
+  const resolvePreviewTier = (s) => {
+    if (s.source && s.source !== 'curated') return s.difficulty || 2;
+    if (selectedTierBySong[s.id]) return selectedTierBySong[s.id];
+    if (diffFilter >= 1 && diffFilter <= 5) return diffFilter;
+    return recMap.get(s.id)?.tier || s.defaultTier || s.difficulty || 2;
+  };
+
+  const handleSetRowTier = (songId, tier) => {
+    setSelectedTierBySong((prev) => ({ ...prev, [songId]: tier }));
+  };
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const activeCustomCat = category.startsWith('custom:')
@@ -150,7 +186,15 @@ export default function LibraryView({
         return false;
       }
 
-      if (diffFilter > 0 && s.difficulty !== diffFilter) return false;
+      if (statusFilter !== 'all') {
+        const stMap = getSongTierStatusMap(progress, s.id, s.defaultTier || s.difficulty || 2);
+        const statuses = Object.values(stMap).map((x) => x.status);
+        const anyPlayed = statuses.some((st) => st !== 'unplayed');
+        const anyMastered = statuses.some((st) => st === 'mastered' || st === 'passed');
+        if (statusFilter === 'played' && !anyPlayed) return false;
+        if (statusFilter === 'mastered' && !anyMastered) return false;
+        if (statusFilter === 'unplayed' && anyPlayed) return false;
+      }
 
       if (q) {
         const customNames = (songCustomCatsMap.get(s.id) || []).map((c) => c.name).join(' ');
@@ -165,7 +209,7 @@ export default function LibraryView({
       const bFav = favoriteSet.has(b.id) ? 1 : 0;
       return bFav - aFav;
     });
-  }, [allSongs, category, decadeFilter, customCategories, diffFilter, favoriteSet, query, songCustomCatsMap]);
+  }, [allSongs, category, decadeFilter, customCategories, statusFilter, progress, favoriteSet, query, songCustomCatsMap]);
 
   // Build ordered groups when groupBy is 'decade' or 'genre'
   const groupedSections = useMemo(() => {
@@ -267,24 +311,49 @@ export default function LibraryView({
   };
 
   const hasActiveFilters =
-    category !== 'Wszystkie' || decadeFilter !== 'Wszystkie lata' || diffFilter > 0 || query.trim() !== '';
+    category !== 'Wszystkie' ||
+    decadeFilter !== 'Wszystkie lata' ||
+    diffFilter > 0 ||
+    statusFilter !== 'all' ||
+    query.trim() !== '';
 
   // Pick 3 calm items for the top recessed Walnut well (depending on subTab)
   const shelfItems = useMemo(() => {
     if (subTab === 'refresh') {
-      return rustingSongs.slice(0, 3).map(({ song: rs, mem }) => ({
-        song: rs,
-        reason: `Pamięć spada do ${mem.percent}%`,
-        tone: mem.status === 'critical' ? 'brass' : 'steel',
-      }));
+      return rustingSongs.slice(0, 3).map(({ song: rs, mem }) => {
+        const recTier = recMap.get(rs.id)?.tier || rs.defaultTier || rs.difficulty || 2;
+        const arr = getSongArrangement(rs, recTier) || rs;
+        return {
+          song: rs,
+          tier: recTier,
+          duration: arr.duration,
+          scopeLabel: arr.scopeLabel || getTierMeta(recTier).defaultScopeLabel,
+          reason: `Pamięć spada do ${mem.percent}%`,
+          tone: mem.status === 'critical' ? 'brass' : 'steel',
+        };
+      });
     }
     const tones = ['brass', 'steel', 'sage'];
-    return recommendedSongs.slice(0, 3).map((rec, idx) => ({
-      song: rec.song,
-      reason: rec.reason,
-      tone: tones[idx % 3],
-    }));
-  }, [subTab, rustingSongs, recommendedSongs]);
+    return recommendedSongs.slice(0, 3).map((rec, idx) => {
+      const recInfo = recMap.get(rec.song.id);
+      const recTier = recInfo?.tier || rec.song.defaultTier || rec.song.difficulty || 2;
+      const arr = getSongArrangement(rec.song, recTier) || rec.song;
+      const why =
+        recInfo?.kind === 'advance'
+          ? `Gotowy na poziom ${recTier}`
+          : recInfo?.kind === 'continue'
+          ? recInfo.reason
+          : rec.reason;
+      return {
+        song: rec.song,
+        tier: recTier,
+        duration: arr.duration,
+        scopeLabel: arr.scopeLabel || getTierMeta(recTier).defaultScopeLabel,
+        reason: why,
+        tone: tones[idx % 3],
+      };
+    });
+  }, [subTab, rustingSongs, recommendedSongs, recMap]);
 
   const secondaryMetaHeader = groupBy === 'genre' ? 'Lata' : 'Gatunek';
 
@@ -295,164 +364,251 @@ export default function LibraryView({
           <tr>
             <th style={{ width: 32 }} aria-label="Ulubione" />
             <th>Utwór</th>
-            <th style={{ width: 64 }}>Rok</th>
-            <th style={{ width: 145 }}>{secondaryMetaHeader}</th>
-            <th style={{ width: 120 }}>Poziom</th>
-            <th style={{ width: 86 }}>Tempo</th>
-            <th style={{ width: 68 }}>Czas</th>
-            <th style={{ width: 122 }}>Pamięć FSRS</th>
-            <th style={{ width: 122 }}>Najlepszy wynik</th>
-            <th style={{ width: 100, textAlign: 'right' }} aria-label="Akcja" />
+            <th style={{ width: 58 }}>Rok</th>
+            <th style={{ width: 132 }}>{secondaryMetaHeader}</th>
+            <th style={{ width: 210 }}>Poziom (1–5) i zakres</th>
+            <th style={{ width: 78 }}>Tempo</th>
+            <th style={{ width: 64 }}>Czas</th>
+            <th style={{ width: 150 }}>Ostatnio / trend</th>
+            <th style={{ width: 96 }}>Najlepszy</th>
+            <th style={{ width: 152, textAlign: 'right' }} aria-label="Akcja" />
           </tr>
         </thead>
         <tbody>
           {songsList.map((s, rowIdx) => {
-            const sc = scores[s.id];
-            const fsrsCard = fsrsCards[`song:${s.id}`];
+            const isCustomOrMidi = s.source === 'youtube' || s.source === 'upload' || s.source === 'midi';
+            const defT = s.defaultTier || s.difficulty || 2;
+            const previewTier = resolvePreviewTier(s);
+            const recInfo = recMap.get(s.id);
+            const statusMap = isCustomOrMidi ? {} : getSongStatusMap(s);
+            const arr = isCustomOrMidi ? s : getSongArrangement(s, previewTier) || s;
+            const tierMeta = getTierMeta(previewTier);
+            const sc = isCustomOrMidi
+              ? scores[s.id]
+              : getArrangementScore(progress, s.id, previewTier, defT);
+            const tierAnalysis =
+              !isCustomOrMidi && (sc?.plays > 0 || attempts.some((a) => a.songId === s.id))
+                ? analyzeTierProgress(attempts, s.id, previewTier, progress, defT)
+                : null;
+            const fsrsCard = fsrsCards[`song:${s.id}::t${previewTier}`] || fsrsCards[`song:${s.id}`];
             const mem = getMemoryStatus(fsrsCard);
             const isFav = favoriteSet.has(s.id);
-            const isCustomOrMidi = s.source === 'youtube' || s.source === 'upload' || s.source === 'midi';
             const isMenuOpen = catMenuSongId === s.id;
+            const isExpanded = expandedSongId === s.id;
             const openUpward = songsList.length > 4 && rowIdx >= songsList.length - 3;
 
-            const memTone =
-              mem.percent === null
-                ? 'muted'
-                : mem.percent >= 75
-                ? 'sage'
-                : mem.percent >= 60
-                ? 'brass'
-                : 'vermilion';
+            const scopeShort =
+              arr.scope === 'full'
+                ? 'całość'
+                : arr.scope === 'extended'
+                ? 'rozszerzony'
+                : 'fragment';
 
             return (
-              <tr key={s.id}>
-                <td>
-                  <button
-                    type="button"
-                    className={`song-star ${isFav ? 'song-star--on' : ''}`}
-                    onClick={() => onToggleFavorite?.(s.id)}
-                    aria-pressed={isFav}
-                    aria-label={isFav ? `Usuń ${s.title} z ulubionych` : `Dodaj ${s.title} do ulubionych`}
-                  >
-                    {isFav ? '★' : '☆'}
-                  </button>
-                </td>
-                <td>
-                  <div className="song-title-cell">{s.title}</div>
-                  <div className="song-artist-cell">{s.artist}</div>
-                </td>
-                <td className="song-year-cell">{s.year || '—'}</td>
-                <td className="song-meta-cell">
-                  {groupBy === 'genre' ? getSongDecade(s) : getSongGenre(s)}
-                </td>
-                <td className="song-meta-cell">{DIFFICULTY_LABELS[s.difficulty] || 'Średni'}</td>
-                <td className="song-mono-cell">{s.bpm} BPM</td>
-                <td className="song-mono-cell">{formatTime(s.duration)}</td>
-                <td>
-                  <div className="fsrs-cell">
-                    <span className={`fsrs-cell__pct fsrs-cell__pct--${memTone}`}>
-                      {mem.percent !== null ? `${mem.percent}%` : 'Nowy'}
-                    </span>
-                    <div className="meter-track" style={{ height: 3 }}>
-                      <div
-                        className={`meter-fill ${
-                          memTone === 'sage'
-                            ? 'meter-fill--sage'
-                            : memTone === 'vermilion'
-                            ? 'meter-fill--vermilion'
-                            : ''
-                        }`}
-                        style={{ transform: `scaleX(${mem.retrievability || 0})` }}
-                      />
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  {sc ? (
-                    <span className="song-score-cell">
-                      {sc.bestGrade ? `${sc.bestGrade}  ` : ''}
-                      {sc.bestAccuracy}%
-                    </span>
-                  ) : (
-                    <span className="song-score-cell song-score-cell--empty">—</span>
-                  )}
-                </td>
-                <td className="song-actions-cell">
-                  <div className="song-actions-inner" style={{ position: 'relative' }}>
-                    {customCategories.length > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn--ghost"
-                        style={{ padding: '4px 6px', fontSize: 12 }}
-                        onClick={() => {
-                          setCatMenuSongId(isMenuOpen ? null : s.id);
-                          setQuickCatName('');
-                        }}
-                        title="Przypisz do kategorii"
-                      >
-                        +Kat.
-                      </button>
-                    )}
-                    {isCustomOrMidi && (
-                      <button
-                        type="button"
-                        className="btn btn--ghost"
-                        style={{ padding: '4px 6px', fontSize: 12, color: 'var(--at-muted)' }}
-                        onClick={() => onDeleteCustomSong?.(s)}
-                        title="Usuń własny utwór"
-                      >
-                        Usuń
-                      </button>
-                    )}
+              <React.Fragment key={s.id}>
+                <tr className={isExpanded ? 'song-row--expanded' : ''}>
+                  <td>
                     <button
                       type="button"
-                      className="btn btn--brass-link"
-                      onClick={() => onSelectSong(s)}
+                      className={`song-star ${isFav ? 'song-star--on' : ''}`}
+                      onClick={() => onToggleFavorite?.(s.id)}
+                      aria-pressed={isFav}
+                      aria-label={isFav ? `Usuń ${s.title} z ulubionych` : `Dodaj ${s.title} do ulubionych`}
                     >
-                      Zagraj
+                      {isFav ? '★' : '☆'}
                     </button>
-
-                    {isMenuOpen && (
-                      <div
-                        ref={catMenuRef}
-                        className={`cat-popover ${openUpward ? 'cat-popover--up' : ''}`}
-                        role="dialog"
-                        aria-label={`Kategorie dla ${s.title}`}
+                  </td>
+                  <td>
+                    {!isCustomOrMidi ? (
+                      <button
+                        type="button"
+                        className="song-title-btn"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedSongId(isExpanded ? null : s.id)}
                       >
-                        <div className="cat-popover__title">Przypisz do kategorii</div>
-                        <div className="cat-popover__list">
-                          {customCategories.map((c) => {
-                            const checked = c.songIds.includes(s.id);
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                className={`cat-popover__item ${checked ? 'cat-popover__item--on' : ''}`}
-                                onClick={() => onToggleSongInCategory?.(c.id, s.id)}
-                              >
-                                <span>{checked ? '✓' : '○'}</span>
-                                <span>{c.name}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <form onSubmit={(e) => handleQuickCreateAndAssign(e, s.id)} className="cat-popover__form">
-                          <input
-                            type="text"
-                            className="input"
-                            placeholder="Nowa..."
-                            value={quickCatName}
-                            onChange={(e) => setQuickCatName(e.target.value)}
-                          />
-                          <button type="submit" className="btn btn--sm" disabled={!quickCatName.trim()}>
-                            +
-                          </button>
-                        </form>
-                      </div>
+                        <span className="song-title-cell">{s.title}</span>
+                        <span className="song-artist-cell">{s.artist}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <div className="song-title-cell">{s.title}</div>
+                        <div className="song-artist-cell">{s.artist}</div>
+                      </>
                     )}
-                  </div>
-                </td>
-              </tr>
+                  </td>
+                  <td className="song-year-cell">{s.year || '—'}</td>
+                  <td className="song-meta-cell">
+                    {groupBy === 'genre' ? getSongDecade(s) : getSongGenre(s)}
+                  </td>
+                  <td>
+                    {!isCustomOrMidi ? (
+                      <div className="song-tier-cell">
+                        <TierLadderControl
+                          size="sm"
+                          selectedTier={previewTier}
+                          recommendedTier={recInfo?.tier || 0}
+                          statusMap={statusMap}
+                          onSelectTier={(t) => handleSetRowTier(s.id, t)}
+                          ariaLabel={`Poziom trudności dla ${s.title}`}
+                        />
+                        <div className="song-tier-caption">
+                          <span>{tierMeta.shortLabel}</span>
+                          <span className={`scope-tag scope-tag--${arr.scope || 'fragment'}`}>
+                            {scopeShort}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="song-meta-cell">{DIFFICULTY_LABELS[s.difficulty] || 'Własny'}</span>
+                    )}
+                  </td>
+                  <td className="song-mono-cell">{arr.bpm} BPM</td>
+                  <td className="song-mono-cell">{formatTime(arr.duration)}</td>
+                  <td>
+                    {tierAnalysis?.latest ? (
+                      <div className="song-last-cell">
+                        <span className="song-last-cell__top">
+                          {tierAnalysis.latest.grade} {tierAnalysis.latest.accuracy}%
+                          <span className="song-last-cell__when">
+                            {formatRelativeDatePl(tierAnalysis.latest.ts)}
+                          </span>
+                        </span>
+                        <TrendIndicator
+                          compact
+                          trend={tierAnalysis.trend}
+                          label={tierAnalysis.count >= 2 ? tierAnalysis.trendShort : '1. próba'}
+                        />
+                      </div>
+                    ) : sc && sc.plays > 0 ? (
+                      <div className="song-last-cell">
+                        <span className="song-last-cell__top">
+                          {sc.lastGrade || sc.bestGrade} {sc.lastAccuracy ?? sc.bestAccuracy}%
+                        </span>
+                        <span className="song-last-cell__when">
+                          {mem.percent !== null ? `FSRS ${mem.percent}%` : `${sc.plays}×`}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="song-last-cell__empty">
+                        {recInfo && recInfo.tier === previewTier ? 'Polecany' : 'Nowy'}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {sc && sc.plays > 0 ? (
+                      <span className="song-score-cell">
+                        {sc.bestGrade ? `${sc.bestGrade}  ` : ''}
+                        {sc.bestAccuracy}%
+                      </span>
+                    ) : (
+                      <span className="song-score-cell song-score-cell--empty">—</span>
+                    )}
+                  </td>
+                  <td className="song-actions-cell">
+                    <div className="song-actions-inner" style={{ position: 'relative' }}>
+                      {!isCustomOrMidi && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          style={{ padding: '4px 6px', fontSize: 12 }}
+                          aria-expanded={isExpanded}
+                          onClick={() => setExpandedSongId(isExpanded ? null : s.id)}
+                          title="Zobacz wszystkie 5 poziomów i wykres postępu"
+                        >
+                          {isExpanded ? 'Zwiń' : 'Szczegóły'}
+                        </button>
+                      )}
+                      {customCategories.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          style={{ padding: '4px 6px', fontSize: 12 }}
+                          onClick={() => {
+                            setCatMenuSongId(isMenuOpen ? null : s.id);
+                            setQuickCatName('');
+                          }}
+                          title="Przypisz do kategorii"
+                        >
+                          +Kat.
+                        </button>
+                      )}
+                      {isCustomOrMidi && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          style={{ padding: '4px 6px', fontSize: 12, color: 'var(--at-muted)' }}
+                          onClick={() => onDeleteCustomSong?.(s)}
+                          title="Usuń własny utwór"
+                        >
+                          Usuń
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn--brass-link"
+                        onClick={() => onSelectSong(s, isCustomOrMidi ? null : previewTier)}
+                      >
+                        Zagraj
+                      </button>
+
+                      {isMenuOpen && (
+                        <div
+                          ref={catMenuRef}
+                          className={`cat-popover ${openUpward ? 'cat-popover--up' : ''}`}
+                          role="dialog"
+                          aria-label={`Kategorie dla ${s.title}`}
+                        >
+                          <div className="cat-popover__title">Przypisz do kategorii</div>
+                          <div className="cat-popover__list">
+                            {customCategories.map((c) => {
+                              const checked = c.songIds.includes(s.id);
+                              return (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  className={`cat-popover__item ${checked ? 'cat-popover__item--on' : ''}`}
+                                  onClick={() => onToggleSongInCategory?.(c.id, s.id)}
+                                >
+                                  <span>{checked ? '✓' : '○'}</span>
+                                  <span>{c.name}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <form onSubmit={(e) => handleQuickCreateAndAssign(e, s.id)} className="cat-popover__form">
+                            <input
+                              type="text"
+                              className="input"
+                              placeholder="Nowa..."
+                              value={quickCatName}
+                              onChange={(e) => setQuickCatName(e.target.value)}
+                            />
+                            <button type="submit" className="btn btn--sm" disabled={!quickCatName.trim()}>
+                              +
+                            </button>
+                          </form>
+                        </div>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+                {isExpanded && !isCustomOrMidi && (
+                  <tr className="song-detail-row">
+                    <td colSpan={10}>
+                      <SongDetailPanel
+                        song={s}
+                        selectedTier={previewTier}
+                        onSelectTier={(t) => handleSetRowTier(s.id, t)}
+                        onPlayTier={(songObj, t) => onSelectSong(songObj, t)}
+                        progress={progress}
+                        attempts={attempts}
+                        pianistProfile={pianistProfile}
+                        onClose={() => setExpandedSongId(null)}
+                      />
+                    </td>
+                  </tr>
+                )}
+              </React.Fragment>
             );
           })}
         </tbody>
@@ -488,9 +644,16 @@ export default function LibraryView({
           </div>
         </div>
 
-        <button type="button" className="btn btn--primary" onClick={onOpenImport}>
-          Dodaj z YouTube lub MIDI
-        </button>
+        <div className="page-head__right">
+          {pianistProfile && (
+            <span className="page-caption">
+              Twój poziom: <strong>{pianistProfile.rankLabel}</strong> ({pianistProfile.skillTier.toFixed(1).replace('.', ',')}/5)
+            </span>
+          )}
+          <button type="button" className="btn btn--primary" onClick={onOpenImport}>
+            Dodaj z YouTube lub MIDI
+          </button>
+        </div>
       </div>
 
       {/* Borderless Recessed Walnut Well — 3 Calm Hairline-Separated Picks */}
@@ -502,21 +665,21 @@ export default function LibraryView({
               <div className="pick-col">
                 <div className="pick-col__top">
                   <span className={`pick-col__why pick-col__why--${item.tone}`}>{item.reason}</span>
-                  <span className="pick-col__dur">{formatTime(item.song.duration)}</span>
+                  <span className="pick-col__dur">{formatTime(item.duration ?? item.song.duration)}</span>
                 </div>
                 <div className="pick-col__bot">
                   <div style={{ minWidth: 0 }}>
                     <div className="pick-col__title">{item.song.title}</div>
                     <div className="pick-col__sub">
                       {item.song.artist}
-                      {item.song.year ? `, ${item.song.year}` : ''}
+                      {item.tier ? ` · Poz. ${item.tier} (${item.scopeLabel})` : ''}
                       {item.song.keySignature ? `, ${item.song.keySignature}` : ''}
                     </div>
                   </div>
                   <button
                     type="button"
                     className="btn btn--sm"
-                    onClick={() => onSelectSong(item.song)}
+                    onClick={() => onSelectSong(item.song, item.tier)}
                   >
                     Zagraj
                   </button>
@@ -679,15 +842,31 @@ export default function LibraryView({
             />
             <select
               className="select repertoire-diff"
-              aria-label="Filtruj poziom trudności"
+              aria-label="Wybierz domyślny poziom podglądu wszystkich utworów"
               value={diffFilter}
-              onChange={(e) => setDiffFilter(Number(e.target.value))}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setDiffFilter(next);
+                setSelectedTierBySong({});
+              }}
             >
-              <option value={0}>Wszystkie poziomy</option>
-              <option value={1}>Początkujący</option>
-              <option value={2}>Podstawowy</option>
-              <option value={3}>Średni</option>
-              <option value={4}>Zaawansowany</option>
+              <option value={0}>Poziom: Dopasowany</option>
+              <option value={1}>1 · Początkujący (fragment)</option>
+              <option value={2}>2 · Podstawowy (fragment)</option>
+              <option value={3}>3 · Średni (rozszerzony)</option>
+              <option value={4}>4 · Zaawansowany (całość)</option>
+              <option value={5}>5 · Mistrzowski (całość · koncert)</option>
+            </select>
+            <select
+              className="select repertoire-status"
+              aria-label="Filtruj według postępu"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="all">Wszystkie statusy</option>
+              <option value="played">Grane</option>
+              <option value="mastered">Opanowane</option>
+              <option value="unplayed">Nowe (niegrane)</option>
             </select>
           </div>
         </div>
@@ -699,6 +878,7 @@ export default function LibraryView({
             {groupBy !== 'flat' && groupedSections.length > 1
               ? ` w ${groupedSections.length} grupach`
               : ''}
+            {` · ${curatedSongs.length * 5} aranżacji (poziomy 1–5)`}
             {hasActiveFilters && (
               <button
                 type="button"
@@ -708,6 +888,8 @@ export default function LibraryView({
                   setCategory('Wszystkie');
                   setDecadeFilter('Wszystkie lata');
                   setDiffFilter(0);
+                  setStatusFilter('all');
+                  setSelectedTierBySong({});
                 }}
               >
                 Wyczyść filtry
@@ -738,6 +920,8 @@ export default function LibraryView({
               setCategory('Wszystkie');
               setDecadeFilter('Wszystkie lata');
               setDiffFilter(0);
+              setStatusFilter('all');
+              setSelectedTierBySong({});
             }}
           >
             Pokaż wszystkie utwory

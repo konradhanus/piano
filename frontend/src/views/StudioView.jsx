@@ -44,6 +44,14 @@ import {
 } from '../retention/barDrillEngine.js';
 import { buildPostSessionCarousel } from '../retention/recommenderBandit.js';
 import { loadReelsProfile } from '../retention/reelsFeedEngine.js';
+import { clampTier, getTierMeta } from '../data/arrangementEngine.js';
+import {
+  analyzeTierProgress,
+  getSongTierStatusMap,
+  recommendTierForSong,
+} from '../retention/skillAnalytics.js';
+import { TierLadderControl } from '../components/SongTierLadder.jsx';
+import { TrendIndicator, TrendSparkline } from '../components/ProgressCharts.jsx';
 
 function formatCompactPractice(seconds) {
   const sec = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -63,7 +71,9 @@ export default function StudioView({
   onUpdatePrefs,
   midiState,
   onOpenLibrary,
+  onOpenAnalytics,
   onSelectSong,
+  onChangeSongTier,
   allSongs = [],
   glickoRating = 1200,
   favorites = [],
@@ -71,6 +81,9 @@ export default function StudioView({
   onChangeYouTubePreset,
   progress,
   onProgressUpdated,
+  attempts = [],
+  onAttemptsUpdated,
+  pianistProfile = null,
   fsrsCards = {},
   onFsrsUpdated,
   rewards,
@@ -162,7 +175,7 @@ export default function StudioView({
     } else {
       setHandMode('both');
     }
-  }, [song?.id, activeLesson?.id]);
+  }, [song?.id, song?.tier, activeLesson?.id]);
 
   // Close Tools popover on Escape
   useEffect(() => {
@@ -365,13 +378,31 @@ export default function StudioView({
     (finalStats) => {
       setIsPlaying(false);
       if (mode === 'demo') return;
-      const prevMem = song?.id ? getMemoryStatus(fsrsCards[`song:${song.id}`]) : { status: 'new' };
+      const activeTier = clampTier(song?.tier ?? song?.difficulty ?? 2);
+      const activeScope = song?.scope || (activeTier <= 2 ? 'fragment' : activeTier === 3 ? 'extended' : 'full');
+      const weakSpot = detectWeakSpotRange(
+        finalStats.mistakeEvents || mistakeEvents,
+        duration,
+        song?.bpm || 100,
+        song?.timeSignature?.[0] || 4
+      );
+      const prevMem = song?.id
+        ? getMemoryStatus(fsrsCards[`song:${song.id}::t${activeTier}`] || fsrsCards[`song:${song.id}`])
+        : { status: 'new' };
       const wasRusting = prevMem.status === 'rusting' || prevMem.status === 'critical';
 
       const res = recordPracticeResult(song?.id, activeLesson?.id, finalStats, {
         tempoScale,
         mode,
+        handMode,
+        tier: activeTier,
+        scope: activeScope,
+        durationSec: duration,
+        weakSpotBar: weakSpot?.barFrom ?? null,
       });
+      if (res.attempts && onAttemptsUpdated) {
+        onAttemptsUpdated(res.attempts);
+      }
       masteryTracker.recordSongCompleted();
 
       const directXp =
@@ -433,8 +464,23 @@ export default function StudioView({
         casioMidi.playVictoryLedWave('victory');
       }
 
+      const tierAnalysisAfter =
+        !activeLesson && song?.id
+          ? analyzeTierProgress(
+              res.attempts || attempts,
+              song.id,
+              activeTier,
+              res.progress,
+              song.defaultTier || song.difficulty || 2
+            )
+          : null;
+
       setCarouselFilter('mix');
       setCompletion({
+        tier: activeTier,
+        tierLabel: getTierMeta(activeTier).label,
+        scopeLabel: song?.scopeLabel || getTierMeta(activeTier).defaultScopeLabel,
+        tempoPct: Math.round(tempoScale * 100),
         accuracy: res.accuracy,
         stars: res.stars,
         score: res.score,
@@ -445,31 +491,37 @@ export default function StudioView({
         gradeTone: res.gradeInfo.tone,
         fullCombo: res.gradeInfo.fullCombo,
         isNewPb: res.isNewPb,
+        accuracyDeltaVsLast: res.accuracyDeltaVsLast,
+        scoreDeltaVsLast: res.scoreDeltaVsLast,
+        prevTierAccuracy: res.prevTierAccuracy,
+        prevTierTempoPct: res.prevTierTempoPct,
+        tierAnalysis: tierAnalysisAfter,
         nearMiss,
         maxStreak: finalStats.maxStreak || 0,
         nextReviewDays: res.songFsrsResult?.intervalDays ?? null,
         droppedItem: dropRoll.dropped ? dropRoll.item : null,
         newBadges: dropRoll.newBadges || [],
         nextDropPct: Math.round(getNextDropChance(dropRoll.state, {}) * 100),
-        weakSpot: detectWeakSpotRange(
-          finalStats.mistakeEvents || mistakeEvents,
-          duration,
-          song?.bpm || 100,
-          song?.timeSignature?.[0] || 4
-        ),
+        weakSpot,
       });
       onProgressUpdated?.(res.progress);
       if (res.fsrsCards) onFsrsUpdated?.(res.fsrsCards);
     },
     [
       mode,
+      handMode,
       tempoScale,
       song?.id,
+      song?.tier,
+      song?.scope,
+      song?.scopeLabel,
+      song?.defaultTier,
       song?.difficulty,
       song?.bpm,
       song?.timeSignature,
       duration,
       mistakeEvents,
+      attempts,
       activeLesson?.id,
       fsrsCards,
       rewards,
@@ -479,6 +531,7 @@ export default function StudioView({
       mastery?.todaySeconds,
       mastery?.habit?.todayGoalMet,
       onProgressUpdated,
+      onAttemptsUpdated,
       onFsrsUpdated,
       onRewardsUpdated,
       onQuestEvent,
@@ -761,6 +814,32 @@ export default function StudioView({
   const liveAccuracy = totalAttempted > 0 ? Math.round((stats.hits / totalAttempted) * 100) : 100;
   const progressPct = duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
   const isBackendCustomSong = song?.source === 'youtube' || song?.source === 'upload';
+  const isCuratedTieredSong = Boolean(
+    song && !activeLesson && !isBackendCustomSong && song.source !== 'midi' && onChangeSongTier
+  );
+  const currentTier = clampTier(song?.tier ?? song?.difficulty ?? 2);
+  const currentTierMeta = getTierMeta(currentTier);
+  const songStatusMap = useMemo(
+    () =>
+      isCuratedTieredSong
+        ? getSongTierStatusMap(progress, song.id, song.defaultTier || song.difficulty || 2)
+        : {},
+    [isCuratedTieredSong, progress, song?.id, song?.defaultTier, song?.difficulty]
+  );
+  const songRec = useMemo(
+    () =>
+      isCuratedTieredSong
+        ? recommendTierForSong(song, { pianistProfile, progress, attempts })
+        : null,
+    [isCuratedTieredSong, song, pianistProfile, progress, attempts]
+  );
+  const activeTierAnalysis = useMemo(
+    () =>
+      isCuratedTieredSong
+        ? analyzeTierProgress(attempts, song.id, currentTier, progress, song.defaultTier || song.difficulty || 2)
+        : null,
+    [isCuratedTieredSong, attempts, song?.id, currentTier, progress, song?.defaultTier, song?.difficulty]
+  );
 
   // Split active wait notes cleanly into right hand and left hand hints
   const rhWait = (waitNotes || []).filter((n) => n.hand !== 'left');
@@ -818,6 +897,28 @@ export default function StudioView({
             >
               {isFavorite ? '★' : '☆'}
             </button>
+          )}
+          {isCuratedTieredSong && (
+            <div className="studio-tier-switch" data-testid="studio-tier-switcher">
+              <TierLadderControl
+                size="studio"
+                selectedTier={currentTier}
+                recommendedTier={songRec?.tier || 0}
+                statusMap={songStatusMap}
+                onSelectTier={(t) => {
+                  setIsPlaying(false);
+                  setCompletion(null);
+                  onChangeSongTier(t);
+                }}
+                ariaLabel={`Zmień poziom trudności utworu ${song.title}`}
+              />
+              <span className="studio-tier-label">
+                {currentTierMeta.shortLabel}
+                <span className={`scope-tag scope-tag--${song.scope || currentTierMeta.defaultScope}`}>
+                  {song.scope === 'full' ? 'całość' : song.scope === 'extended' ? 'rozszerzony' : 'fragment'}
+                </span>
+              </span>
+            </div>
           )}
           {isBackendCustomSong && (
             <div className="seg-group seg-group--walnut" role="group" aria-label="Poziom aranżacji">
@@ -898,6 +999,23 @@ export default function StudioView({
                   ? 'Odsłuch na keyboardzie — dźwięk gra bezpośrednio z klawiatury (MIDI Ch 1 + diody Ch 3 / 4)'
                   : 'Odsłuch demonstracyjny — podłącz keyboard przez USB MIDI, aby dźwięk grał prosto z klawiatury'}
               </span>
+            ) : isCuratedTieredSong && activeTierAnalysis && (activeTierAnalysis.latest || activeTierAnalysis.scoreSummary?.plays > 0) && currentTime <= 0.15 ? (
+              <>
+                <span style={{ color: 'var(--at-ivory)' }}>{activeTierAnalysis.lastRunHint}</span>
+                {activeTierAnalysis.readiness.action === 'level_up' && (
+                  <>
+                    <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="btn btn--brass-link"
+                      style={{ fontSize: 12.5, padding: 0 }}
+                      onClick={() => onChangeSongTier?.(activeTierAnalysis.readiness.targetTier)}
+                    >
+                      Wypróbuj poziom {activeTierAnalysis.readiness.targetTier}
+                    </button>
+                  </>
+                )}
+              </>
             ) : (
               <>
                 <span>Zagraj podświetlone klawisze</span>
@@ -1454,6 +1572,9 @@ export default function StudioView({
                 <div className="summary-head__main">
                   <div className="summary-kicker">
                     {completion.isNewPb ? 'Utwór ukończony — nowy rekord osobisty' : 'Utwór ukończony'}
+                    {!activeLesson && completion.tier
+                      ? ` — Poziom ${completion.tier} (${completion.tierLabel}, ${completion.scopeLabel})`
+                      : ''}
                   </div>
                   <h2 className="summary-title">{song?.title}</h2>
                   <p className="summary-sub">
@@ -1518,6 +1639,23 @@ export default function StudioView({
                   <span className="summary-metric__val summary-metric__val--sage">
                     {String(completion.accuracy).replace('.', ',')}%
                   </span>
+                  {completion.accuracyDeltaVsLast !== null && completion.accuracyDeltaVsLast !== undefined && (
+                    <TrendIndicator
+                      compact
+                      trend={
+                        completion.accuracyDeltaVsLast > 0
+                          ? 'improving'
+                          : completion.accuracyDeltaVsLast < 0
+                          ? 'declining'
+                          : 'steady'
+                      }
+                      label={
+                        completion.accuracyDeltaVsLast === 0
+                          ? 'tak samo jak ostatnio'
+                          : `${completion.accuracyDeltaVsLast > 0 ? '+' : '−'}${Math.abs(completion.accuracyDeltaVsLast)}% vs ostatnio`
+                      }
+                    />
+                  )}
                 </div>
                 <span className="vrule" style={{ height: 38 }} aria-hidden="true" />
                 <div className="summary-metric">
@@ -1552,13 +1690,36 @@ export default function StudioView({
 
                 <div className="summary-insight">
                   <span className="summary-insight__title summary-insight__title--brass">
-                    {completion.droppedItem ? 'Nowe brzmienie z puli nagród' : 'Pula nagród i misje dnia'}
-                  </span>
-                  <p className="summary-insight__body">
                     {completion.droppedItem
-                      ? `Odblokowano ${completion.droppedItem.name}. Dzisiejsze misje: ${questsDoneCount} z 3.`
-                      : `Szansa na kolejną nagrodę PRD: ${completion.nextDropPct}%. Ukończone dzisiejsze misje: ${questsDoneCount} z 3.`}
-                  </p>
+                      ? 'Nowe brzmienie z puli nagród'
+                      : completion.tierAnalysis
+                      ? `Porównanie postępu (poziom ${completion.tier})`
+                      : 'Pula nagród i misje dnia'}
+                  </span>
+                  {completion.droppedItem ? (
+                    <p className="summary-insight__body">
+                      Odblokowano {completion.droppedItem.name}. Dzisiejsze misje: {questsDoneCount} z 3.
+                    </p>
+                  ) : completion.tierAnalysis ? (
+                    <div className="summary-trend-row">
+                      <p className="summary-insight__body">
+                        {completion.tierAnalysis.readiness.reason}{' '}
+                        {completion.scoreDeltaVsLast !== null && completion.scoreDeltaVsLast !== undefined
+                          ? `Wynik względem ostatniej próby: ${completion.scoreDeltaVsLast >= 0 ? '+' : '−'}${Math.abs(completion.scoreDeltaVsLast).toLocaleString('pl-PL')} pkt.`
+                          : ''}
+                      </p>
+                      <TrendSparkline
+                        values={completion.tierAnalysis.series.slice(-10).map((p) => p.accuracy)}
+                        trend={completion.tierAnalysis.trend}
+                        width={92}
+                        height={26}
+                      />
+                    </div>
+                  ) : (
+                    <p className="summary-insight__body">
+                      Szansa na kolejną nagrodę PRD: {completion.nextDropPct}%. Ukończone dzisiejsze misje: {questsDoneCount} z 3.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1593,6 +1754,22 @@ export default function StudioView({
                       Zagraj ponownie
                     </button>
                   )}
+                  {!activeLesson &&
+                    completion.tierAnalysis?.readiness?.action === 'level_up' &&
+                    onChangeSongTier && (
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ padding: '9px 16px', fontSize: 13.5 }}
+                        onClick={() => {
+                          setCompletion(null);
+                          onChangeSongTier(completion.tierAnalysis.readiness.targetTier);
+                        }}
+                      >
+                        Poziom {completion.tierAnalysis.readiness.targetTier}:{' '}
+                        {getTierMeta(completion.tierAnalysis.readiness.targetTier).label}
+                      </button>
+                    )}
                 </div>
 
                 <div className="summary-actions__right">
@@ -1609,17 +1786,32 @@ export default function StudioView({
                       Następna lekcja: {nextLesson.title} →
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      className="btn btn--ghost"
-                      style={{ fontSize: 13.5 }}
-                      onClick={() => {
-                        setCompletion(null);
-                        onOpenLibrary();
-                      }}
-                    >
-                      Pełny repertuar →
-                    </button>
+                    <>
+                      {onOpenAnalytics && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          style={{ fontSize: 13.5 }}
+                          onClick={() => {
+                            setCompletion(null);
+                            onOpenAnalytics();
+                          }}
+                        >
+                          Wykresy postępu
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        style={{ fontSize: 13.5 }}
+                        onClick={() => {
+                          setCompletion(null);
+                          onOpenLibrary();
+                        }}
+                      >
+                        Pełny repertuar
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

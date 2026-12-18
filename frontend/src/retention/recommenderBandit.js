@@ -22,15 +22,15 @@ export function estimateFlowDifficulty(songs = [], songScores = {}, glickoRating
   for (const s of songs) {
     const sc = songScores[s.id];
     if (!sc || !sc.plays) continue;
-    const diff = s.difficulty || 1;
-    const boost = sc.bestAccuracy >= 90 ? 0.45 : sc.bestAccuracy >= 78 ? 0.1 : -0.2;
+    const diff = sc.lastTier || s.tier || s.difficulty || 1;
+    const boost = sc.bestAccuracy >= 90 ? 0.5 : sc.bestAccuracy >= 78 ? 0.12 : -0.22;
     weightedSum += (diff + boost) * Math.min(4, sc.plays);
     weightTotal += Math.min(4, sc.plays);
   }
-  const glickoDiff = Math.max(1, Math.min(4, 1 + (glickoRating - 950) / 340));
+  const glickoDiff = Math.max(1, Math.min(5, 1 + (glickoRating - 900) / 300));
   if (weightTotal === 0) return Number(Math.min(2.2, glickoDiff).toFixed(2));
   const songDiff = weightedSum / weightTotal;
-  return Number(Math.max(1, Math.min(4, songDiff * 0.7 + glickoDiff * 0.3)).toFixed(2));
+  return Number(Math.max(1, Math.min(5, songDiff * 0.72 + glickoDiff * 0.28)).toFixed(2));
 }
 
 /**
@@ -318,6 +318,7 @@ const POST_SESSION_DIFF_LABELS = {
   2: 'Podstawowy',
   3: 'Średni',
   4: 'Zaawansowany',
+  5: 'Mistrzowski',
 };
 
 /**

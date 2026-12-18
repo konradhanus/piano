@@ -24,12 +24,17 @@ import {
   summarizeAlgorithmProfile,
 } from '../retention/reelsFeedEngine.js';
 
-const DIFFICULTY_LABELS = {
-  1: 'Początkujący',
-  2: 'Podstawowy',
-  3: 'Średni',
-  4: 'Zaawansowany',
-};
+import {
+  DIFFICULTY_LABELS,
+  getSongArrangement,
+  getTierMeta,
+} from '../data/arrangementEngine.js';
+import {
+  getArrangementScore,
+  getSongTierStatusMap,
+  recommendTierForSong,
+} from '../retention/skillAnalytics.js';
+import { TierLadderControl } from '../components/SongTierLadder.jsx';
 
 function formatSongInvestedTime(seconds, fallbackScore, songDuration) {
   let sec = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -51,6 +56,8 @@ function formatSongInvestedTime(seconds, fallbackScore, songDuration) {
 export default function ReelsFeedView({
   songs = [],
   progress = {},
+  attempts = [],
+  pianistProfile = null,
   fsrsCards = {},
   favorites = [],
   mastery = {},
@@ -62,6 +69,7 @@ export default function ReelsFeedView({
   onToggleFavorite,
 }) {
   const [feedMode, setFeedMode] = useState('for_you'); // 'for_you' | 'favorites' | 'discover'
+  const [tierBySong, setTierBySong] = useState({});
   const [profile, setProfile] = useState(loadReelsProfile);
   const profileRef = useRef(profile);
   profileRef.current = profile;
@@ -270,11 +278,11 @@ export default function ReelsFeedView({
   );
 
   const handlePlayInStudio = useCallback(
-    (song) => {
+    (song, tier = null) => {
       casioMidi.allLightsOff();
       pianoSynth.allNotesOff();
       ingestSignal(song, { type: 'play_in_studio' });
-      onSelectSong?.(song);
+      onSelectSong?.(song, tier);
     },
     [ingestSignal, onSelectSong]
   );
@@ -399,11 +407,20 @@ export default function ReelsFeedView({
           const isActive = idx === activeIndex;
           const isNear = Math.abs(idx - activeIndex) <= 2;
           const isFav = favoriteSet.has(s.id);
-          const sc = songScores[s.id];
-          const fsrsCard = fsrsCards[`song:${s.id}`];
+          const isCurated = !s.source || s.source === 'curated';
+          const defT = s.defaultTier || s.difficulty || 2;
+          const recInfo = isCurated
+            ? recommendTierForSong(s, { pianistProfile, progress, attempts })
+            : null;
+          const activeTier = isCurated ? tierBySong[s.id] || recInfo?.tier || defT : s.difficulty || 2;
+          const previewSong = isCurated && isNear ? getSongArrangement(s, activeTier) || s : s;
+          const tierMeta = getTierMeta(activeTier);
+          const statusMap = isCurated ? getSongTierStatusMap(progress, s.id, defT) : {};
+          const sc = isCurated ? getArrangementScore(progress, s.id, activeTier, defT) : songScores[s.id];
+          const fsrsCard = fsrsCards[`song:${s.id}::t${activeTier}`] || fsrsCards[`song:${s.id}`];
           const mem = getMemoryStatus(fsrsCard);
-          const investedLabel = formatSongInvestedTime(songPracticeSeconds[s.id], sc, s.duration);
-          const diff = s.difficulty || 2;
+          const investedLabel = formatSongInvestedTime(songPracticeSeconds[s.id], sc, previewSong.duration);
+          const diff = activeTier;
 
           return (
             <article
@@ -435,7 +452,8 @@ export default function ReelsFeedView({
                     </span>
                     <span className="reel-head-meta">
                       {s.year ? `${s.year} · ` : ''}
-                      {s.bpm} BPM
+                      {previewSong.bpm} BPM
+                      {isCurated ? ` · ${tierMeta.defaultScope === 'full' ? 'całość' : tierMeta.defaultScopeLabel}` : ''}
                       {isActive && activeLoops > 0 ? ` · ${activeLoops + 1}×` : ''}
                     </span>
                   </div>
@@ -444,7 +462,7 @@ export default function ReelsFeedView({
                   <div className="reel-card__square">
                     {isNear ? (
                       <ReelPreviewCanvas
-                        song={s}
+                        song={previewSong}
                         isActive={isActive}
                         renderPreview={isNear}
                         muted={muted}
@@ -488,7 +506,7 @@ export default function ReelsFeedView({
                       <button
                         type="button"
                         className="btn btn--primary"
-                        onClick={() => handlePlayInStudio(s)}
+                        onClick={() => handlePlayInStudio(s, isCurated ? activeTier : null)}
                       >
                         Zagraj w Studiu
                       </button>
@@ -496,14 +514,24 @@ export default function ReelsFeedView({
 
                     <div className="reel-stats-bar">
                       <div className="reel-stat">
-                        <span className="reel-stat__label">Trudność</span>
+                        <span className="reel-stat__label">Poziom ({DIFFICULTY_LABELS[diff] || 'Podstawowy'})</span>
                         <span className="reel-stat__val">
-                          <span>{DIFFICULTY_LABELS[diff] || 'Podstawowy'}</span>
-                          <span className="reel-diff-pips" aria-hidden="true">
-                            {[1, 2, 3, 4].map((lvl) => (
-                              <span key={lvl} className={`reel-pip ${lvl <= diff ? 'reel-pip--on' : ''}`} />
-                            ))}
-                          </span>
+                          {isCurated ? (
+                            <TierLadderControl
+                              size="sm"
+                              selectedTier={activeTier}
+                              recommendedTier={recInfo?.tier || 0}
+                              statusMap={statusMap}
+                              onSelectTier={(t) => setTierBySong((prev) => ({ ...prev, [s.id]: t }))}
+                              ariaLabel={`Poziom trudności dla ${s.title}`}
+                            />
+                          ) : (
+                            <span className="reel-diff-pips" aria-hidden="true">
+                              {[1, 2, 3, 4, 5].map((lvl) => (
+                                <span key={lvl} className={`reel-pip ${lvl <= diff ? 'reel-pip--on' : ''}`} />
+                              ))}
+                            </span>
+                          )}
                         </span>
                       </div>
 

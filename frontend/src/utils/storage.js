@@ -15,6 +15,7 @@ import { createDefaultQuestsState, normalizeQuestsForDate } from '../retention/q
 import { createDefaultBanditState } from '../retention/recommenderBandit.js';
 
 const PROGRESS_KEY = 'klawisz_progress_v1';
+const ATTEMPTS_KEY = 'klawisz_attempts_v1';
 const PREFS_KEY = 'klawisz_prefs_v2';
 const LOCAL_MIDI_KEY = 'klawisz_local_midis_v1';
 const FAVORITES_KEY = 'klawisz_favorites_v1';
@@ -26,9 +27,14 @@ const GLICKO_KEY = 'klawisz_glicko_v1';
 const QUESTS_KEY = 'klawisz_quests_v1';
 const BANDIT_KEY = 'klawisz_bandit_v1';
 
+const MAX_ATTEMPTS_GLOBAL = 1500;
+const MAX_ATTEMPTS_PER_TIER = 60;
+
 const DEFAULT_PROGRESS = {
-  completedLessons: {}, // lessonId -> { bestAccuracy, stars, updatedAt }
-  songScores: {},       // songId -> { bestAccuracy, maxStreak, stars, plays }
+  completedLessons: {},  // lessonId -> { bestAccuracy, stars, updatedAt }
+  songScores: {},        // songId -> { bestAccuracy, maxStreak, stars, plays } (legacy + aggregate)
+  arrangementScores: {}, // `${songId}::t${tier}` -> { songId, tier, bestAccuracy, lastAccuracy, ... }
+  lastTierBySong: {},    // songId -> tier (1..5)
 };
 
 const DEFAULT_PREFS = {
@@ -45,17 +51,75 @@ const DEFAULT_PREFS = {
 };
 
 export function loadProgress() {
+  const empty = () => ({
+    completedLessons: {},
+    songScores: {},
+    arrangementScores: {},
+    lastTierBySong: {},
+  });
+  if (typeof localStorage === 'undefined') return empty();
   try {
     const raw = localStorage.getItem(PROGRESS_KEY);
-    return raw ? { ...DEFAULT_PROGRESS, ...JSON.parse(raw) } : { ...DEFAULT_PROGRESS };
+    if (!raw) return empty();
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_PROGRESS,
+      ...parsed,
+      completedLessons: { ...(parsed?.completedLessons || {}) },
+      songScores: { ...(parsed?.songScores || {}) },
+      arrangementScores: { ...(parsed?.arrangementScores || {}) },
+      lastTierBySong: { ...(parsed?.lastTierBySong || {}) },
+    };
   } catch {
-    return { ...DEFAULT_PROGRESS };
+    return empty();
   }
 }
 
 export function saveProgress(progress) {
+  if (typeof localStorage === 'undefined') return;
   try {
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadAttempts() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(ATTEMPTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pruneAttempts(list = []) {
+  const sorted = (list || [])
+    .filter((a) => a && typeof a.songId === 'string')
+    .slice()
+    .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  // Keep at most MAX_ATTEMPTS_PER_TIER newest entries per (songId, tier)
+  const counts = new Map();
+  const keptRev = [];
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const a = sorted[i];
+    const key = `${a.songId}::t${a.tier || 2}`;
+    const c = counts.get(key) || 0;
+    if (c >= MAX_ATTEMPTS_PER_TIER) continue;
+    counts.set(key, c + 1);
+    keptRev.push(a);
+    if (keptRev.length >= MAX_ATTEMPTS_GLOBAL) break;
+  }
+  return keptRev.reverse();
+}
+
+export function saveAttempts(list) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(pruneAttempts(list)));
   } catch {
     // ignore quota errors
   }
@@ -66,6 +130,12 @@ const GRADE_RANK = { C: 1, B: 2, A: 3, S: 4, SS: 5 };
 export function recordPracticeResult(songId, lessonId, stats, options = {}) {
   const prog = loadProgress();
   const total = Math.max(1, stats.totalTarget || stats.hits + stats.missed);
+  const tempoScale = Number(options.tempoScale ?? 1.0);
+  const mode = options.mode || 'wait';
+  const handMode = options.handMode || 'both';
+  const tier = Math.max(1, Math.min(5, Math.round(Number(options.tier ?? 2) || 2)));
+  const scope = options.scope || (tier <= 2 ? 'fragment' : tier === 3 ? 'extended' : 'full');
+
   const v2 = computeScoreV2({
     hits: stats.hits || 0,
     missed: stats.missed || 0,
@@ -74,7 +144,7 @@ export function recordPracticeResult(songId, lessonId, stats, options = {}) {
     weightedHitSum: stats.weightedHitSum ?? null,
     comboWeightSum: stats.comboWeightSum ?? ((stats.maxStreak || 0) * ((stats.maxStreak || 0) + 1)) / 2,
     feverBonus: stats.feverBonus || 0,
-    tempoScale: options.tempoScale ?? 1.0,
+    tempoScale,
   });
   const accuracy = v2.accuracyPct;
   const score = stats.score || v2.score;
@@ -87,12 +157,104 @@ export function recordPracticeResult(songId, lessonId, stats, options = {}) {
   });
   const stars = accuracy >= 92 ? 3 : accuracy >= 75 ? 2 : 1;
   const nowMs = options.nowMs || Date.now();
+  const arrKey = songId ? `${songId}::t${tier}` : null;
 
   let prevBestScore = 0;
   let isNewPb = false;
   let scoreDelta = 0;
+  let prevTierAccuracy = null;
+  let prevTierScore = null;
+  let prevTierTempoPct = null;
+  let recordedAttempt = null;
+  let nextAttempts = loadAttempts();
 
   if (songId) {
+    // 1. Update per-tier arrangementScores[`${songId}::t${tier}`]
+    const prevArr = prog.arrangementScores[arrKey] || {
+      songId,
+      tier,
+      scope,
+      bestAccuracy: 0,
+      bestScore: 0,
+      bestGrade: 'C',
+      bestTempoScale: 0,
+      bestEffectiveScore: 0,
+      maxStreak: 0,
+      stars: 0,
+      plays: 0,
+      fullCombos: 0,
+      firstPlayedAt: nowMs,
+      masteredAt: null,
+    };
+
+    if (prevArr.plays > 0) {
+      prevTierAccuracy = prevArr.lastAccuracy ?? prevArr.bestAccuracy;
+      prevTierScore = prevArr.lastScore ?? prevArr.bestScore;
+      prevTierTempoPct = Math.round((prevArr.lastTempoScale ?? 1.0) * 100);
+    }
+
+    const prevArrBest = prevArr.bestScore || 0;
+    const isTierPb = score > prevArrBest && score > 0;
+    const bestArrGrade =
+      (GRADE_RANK[gradeInfo.grade] || 0) >= (GRADE_RANK[prevArr.bestGrade] || 0)
+        ? gradeInfo.grade
+        : prevArr.bestGrade;
+    const masteredNow =
+      (GRADE_RANK[gradeInfo.grade] || 0) >= 4 || (accuracy >= 94 && tempoScale >= 0.95);
+
+    prog.arrangementScores[arrKey] = {
+      ...prevArr,
+      songId,
+      tier,
+      scope,
+      bestAccuracy: Math.max(prevArr.bestAccuracy || 0, accuracy),
+      bestScore: Math.max(prevArrBest, score),
+      bestGrade: bestArrGrade,
+      bestTempoScale: Math.max(prevArr.bestTempoScale || 0, tempoScale),
+      bestEffectiveScore: Math.max(prevArr.bestEffectiveScore || 0, score),
+      maxStreak: Math.max(prevArr.maxStreak || 0, stats.maxStreak || 0),
+      stars: Math.max(prevArr.stars || 0, stars),
+      plays: (prevArr.plays || 0) + 1,
+      fullCombos: (prevArr.fullCombos || 0) + (gradeInfo.fullCombo ? 1 : 0),
+      lastAccuracy: accuracy,
+      lastScore: score,
+      lastGrade: gradeInfo.grade,
+      lastTempoScale: tempoScale,
+      lastMode: mode,
+      lastPlayedAt: nowMs,
+      firstPlayedAt: prevArr.firstPlayedAt || nowMs,
+      masteredAt: prevArr.masteredAt || (masteredNow ? nowMs : null),
+    };
+    prog.lastTierBySong[songId] = tier;
+
+    // 2. Append granular attempt record for trend analytics & SVG charts (skip pure lesson drills)
+    if (!lessonId) {
+      recordedAttempt = {
+        id: `att_${nowMs.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        songId,
+        tier,
+        scope,
+        ts: nowMs,
+        accuracy,
+        score,
+        grade: gradeInfo.grade,
+        stars,
+        maxStreak: stats.maxStreak || 0,
+        hits: stats.hits || 0,
+        missed: stats.missed || 0,
+        wrong: stats.wrong || 0,
+        tempoScale: Number(tempoScale.toFixed(2)),
+        mode,
+        handMode,
+        durationSec: Math.round(Number(options.durationSec) || 0),
+        weakSpotBar: options.weakSpotBar ?? null,
+        fullCombo: Boolean(gradeInfo.fullCombo),
+      };
+      nextAttempts = pruneAttempts([...nextAttempts, recordedAttempt]);
+      saveAttempts(nextAttempts);
+    }
+
+    // 3. Keep backward-compatible aggregate `songScores[songId]` in sync
     const prev = prog.songScores[songId] || {
       bestAccuracy: 0,
       maxStreak: 0,
@@ -102,9 +264,9 @@ export function recordPracticeResult(songId, lessonId, stats, options = {}) {
       bestGrade: 'C',
       fullCombos: 0,
     };
-    prevBestScore = prev.bestScore || 0;
-    isNewPb = score > prevBestScore && score > 0;
-    scoreDelta = prevBestScore > 0 ? score - prevBestScore : score;
+    prevBestScore = prevArrBest;
+    isNewPb = isTierPb;
+    scoreDelta = prevArrBest > 0 ? score - prevArrBest : score;
 
     const bestGrade =
       (GRADE_RANK[gradeInfo.grade] || 0) >= (GRADE_RANK[prev.bestGrade] || 0)
@@ -116,9 +278,13 @@ export function recordPracticeResult(songId, lessonId, stats, options = {}) {
       maxStreak: Math.max(prev.maxStreak, stats.maxStreak || 0),
       stars: Math.max(prev.stars, stars),
       plays: (prev.plays || 0) + 1,
-      bestScore: Math.max(prevBestScore, score),
+      bestScore: Math.max(prev.bestScore || 0, score),
       bestGrade,
       fullCombos: (prev.fullCombos || 0) + (gradeInfo.fullCombo ? 1 : 0),
+      lastAccuracy: accuracy,
+      lastScore: score,
+      lastGrade: gradeInfo.grade,
+      lastTier: tier,
       lastPlayedAt: nowMs,
     };
   }
@@ -136,22 +302,27 @@ export function recordPracticeResult(songId, lessonId, stats, options = {}) {
 
   saveProgress(prog);
 
-  // Update FSRS spaced-repetition memory stability for practiced song & lesson
+  // Update FSRS spaced-repetition memory stability for practiced (song, tier), aggregate song & lesson
   const fsrsGrade = gradeFromPractice({
     accuracy,
-    tempoScale: options.tempoScale ?? 1.0,
-    mode: options.mode || 'wait',
+    tempoScale,
+    mode,
   });
   let fsrsCards = loadFsrsCards();
   let songFsrsResult = null;
   if (songId) {
-    const key = `song:${songId}`;
-    const res = fsrsReviewCard(fsrsCards[key] || createFsrsCard(key, 'song'), fsrsGrade, nowMs, {
-      id: key,
+    const tierKey = `song:${arrKey}`;
+    const resTier = fsrsReviewCard(fsrsCards[tierKey] || createFsrsCard(tierKey, 'song'), fsrsGrade, nowMs, {
+      id: tierKey,
       kind: 'song',
     });
-    fsrsCards = { ...fsrsCards, [key]: res.card };
-    songFsrsResult = res;
+    const baseKey = `song:${songId}`;
+    const resBase = fsrsReviewCard(fsrsCards[baseKey] || createFsrsCard(baseKey, 'song'), fsrsGrade, nowMs, {
+      id: baseKey,
+      kind: 'song',
+    });
+    fsrsCards = { ...fsrsCards, [tierKey]: resTier.card, [baseKey]: resBase.card };
+    songFsrsResult = resTier;
   }
   if (lessonId) {
     const key = `lesson:${lessonId}`;
@@ -167,6 +338,10 @@ export function recordPracticeResult(songId, lessonId, stats, options = {}) {
 
   return {
     progress: prog,
+    attempt: recordedAttempt,
+    attempts: nextAttempts,
+    tier,
+    scope,
     accuracy,
     stars,
     score,
@@ -174,6 +349,11 @@ export function recordPracticeResult(songId, lessonId, stats, options = {}) {
     isNewPb,
     prevBestScore,
     scoreDelta,
+    prevTierAccuracy,
+    prevTierScore,
+    prevTierTempoPct,
+    accuracyDeltaVsLast: prevTierAccuracy !== null ? accuracy - prevTierAccuracy : null,
+    scoreDeltaVsLast: prevTierScore !== null ? score - prevTierScore : null,
     fsrsCards,
     songFsrsResult,
   };

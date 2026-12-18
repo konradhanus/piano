@@ -13,6 +13,10 @@ import { POLISH_CAROLS } from './polishCarols.js';
 import { POLISH_HITS_CLASSIC } from './polishHitsClassic.js';
 import { POLISH_HITS_MODERN } from './polishHitsModern.js';
 import { WORLD_HITS } from './worldHits.js';
+import { registerAllArrangementPacks } from './arrangements/index.js';
+import { getDefaultTierForSong } from './arrangementEngine.js';
+
+registerAllArrangementPacks();
 
 export const SONG_GENRES = [
   'Wszystkie',
@@ -1016,7 +1020,7 @@ const LEGACY_BASE_SONGS = [
     bpm: 118,
     timeSignature: [3, 8],
     keySignature: 'a-moll',
-    description: 'Absolutny klasyk fortepianowy — wierny temat główny A z przejściem do radosnej sekcji C-dur (B) i powrotem.',
+    description: 'Absolutny klasyk fortepianowy Beethovena (WoO 59) — 5 poziomów od prostego tematu A po pełne rondo koncertowe A–B–A–C–A.',
     sections: [
       { label: 'Temat A', beat: 0 },
       { label: 'Sekcja B (C-dur)', beat: 27 },
@@ -1432,9 +1436,31 @@ const LEGACY_BASE_SONGS = [
   ...POLISH_CAROLS,
 ];
 
+const CLEAN_TITLE_OVERRIDES = {
+  'hes-a-pirate-easy': "He's a Pirate (Piraci z Karaibów)",
+  'queen-bohemian-rhapsody': 'Bohemian Rhapsody',
+  'kanon-pachelbela': 'Kanon w D',
+  'jezioro-labedzie': 'Jezioro Łabędzie',
+};
+
+function attachCanonicalSongMeta(song) {
+  const defaultTier = getDefaultTierForSong(song);
+  return {
+    ...song,
+    title: CLEAN_TITLE_OVERRIDES[song.id] || song.title,
+    baseSongId: song.id,
+    baseDifficulty: song.difficulty || 2,
+    defaultTier,
+    tier: defaultTier,
+    tierCount: 5,
+    arrangementId: `${song.id}::t${defaultTier}`,
+    scope: defaultTier <= 2 ? 'fragment' : defaultTier === 3 ? 'extended' : 'full',
+  };
+}
+
 export const CURATED_SONGS = [
   ...WORLD_HITS,
   ...POLISH_HITS_CLASSIC,
   ...POLISH_HITS_MODERN,
   ...LEGACY_BASE_SONGS.map(normalizeLegacySong),
-];
+].map(attachCanonicalSongMeta);

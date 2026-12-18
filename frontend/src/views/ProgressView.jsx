@@ -25,6 +25,18 @@ import {
   getNextDropChance,
 } from '../retention/rewardEngine.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
+import { DIFFICULTY_TIERS, getTierMeta } from '../data/arrangementEngine.js';
+import {
+  buildGlobalProgressSeries,
+  buildPlayedSongsAnalytics,
+} from '../retention/skillAnalytics.js';
+import {
+  PerformanceLineChart,
+  TierDistributionBars,
+  TrendIndicator,
+  TrendSparkline,
+} from '../components/ProgressCharts.jsx';
+import { SongDetailPanel, TierLadderControl } from '../components/SongTierLadder.jsx';
 
 const POLISH_MONTHS = ['Sty', 'Lut', 'Mar', 'Kwi', 'Maj', 'Cze', 'Lip', 'Sie', 'Wrz', 'Paź', 'Lis', 'Gru'];
 
@@ -53,6 +65,11 @@ export default function ProgressView({
   mastery,
   questsState,
   rewards,
+  songs = [],
+  progress = {},
+  attempts = [],
+  pianistProfile = null,
+  onSelectSong,
   activeVoice = 'acoustic',
   activeTheme = 'ribbon',
   onSelectVoice,
@@ -60,13 +77,18 @@ export default function ProgressView({
   notificationsEnabled = false,
   onToggleNotifications,
 }) {
-  const [subTab, setSubTab] = useState(initialTab); // 'ritual' | 'clock' | 'collection'
+  const [subTab, setSubTab] = useState(initialTab); // 'ritual' | 'analytics' | 'clock' | 'collection'
   const selectSubTab = (next) => {
     setSubTab(next);
     onChangeSubTab?.(next);
   };
   const [hoveredCell, setHoveredCell] = useState(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [chartMetric, setChartMetric] = useState('accuracy');
+  const [chartDays, setChartDays] = useState(30); // 7 | 30 | 0 (all)
+  const [chartTier, setChartTier] = useState(0); // 0 | 1..5
+  const [expandedSongId, setExpandedSongId] = useState(null);
+  const [selectedTierBySong, setSelectedTierBySong] = useState({});
 
   const habit = mastery.habit || {
     currentStreak: 0,
@@ -124,9 +146,23 @@ export default function ProgressView({
     }
   };
 
+  const songTitleMap = useMemo(() => new Map(songs.map((s) => [s.id, s.title])), [songs]);
+  const globalSeries = useMemo(
+    () => buildGlobalProgressSeries(attempts, { tierFilter: chartTier, daysFilter: chartDays, limit: 45 }),
+    [attempts, chartTier, chartDays]
+  );
+  const playedSongsRows = useMemo(
+    () => buildPlayedSongsAnalytics(songs, progress, attempts, pianistProfile),
+    [songs, progress, attempts, pianistProfile]
+  );
+
   const rightCaption =
     subTab === 'ritual'
       ? `Poziom ${levelInfo.level} — ${levelInfo.title} (${levelInfo.xpToNext} XP do poziomu ${levelInfo.level + 1})`
+      : subTab === 'analytics'
+      ? pianistProfile
+        ? `${pianistProfile.rankLabel} — polecany poziom ${pianistProfile.recommendedTier} z 5`
+        : 'Analiza wszystkich podejść i poziomów trudności'
       : subTab === 'clock'
       ? 'Odlicza automatycznie wyłącznie podczas faktycznej gry'
       : `Szansa na kolejną nagrodę PRD: ${nextDropPct}% (gwarancja przy 6. utworze)`;
@@ -148,6 +184,15 @@ export default function ProgressView({
               onClick={() => selectSubTab('ritual')}
             >
               Rytuał i misje
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="sub-tab"
+              aria-selected={subTab === 'analytics'}
+              onClick={() => selectSubTab('analytics')}
+            >
+              Analityka i utwory
             </button>
             <button
               type="button"
@@ -314,6 +359,315 @@ export default function ProgressView({
           </section>
         </>
       )}
+
+      {/* ── SCREEN 10: ANALITYKA POSTĘPU I UTWORY (1–5) ── */}
+      {subTab === 'analytics' && (() => {
+        const prof = pianistProfile || {
+          skillTier: 1.5,
+          recommendedTier: 2,
+          rankLabel: 'Początkujący',
+          rankHint: 'Zagraj kilka utworów, aby system precyzyjnie dopasował Twój poziom.',
+          totalSongs: songs.length,
+          totalArrangements: songs.length * 5,
+          totalAttempts: attempts.length,
+          playedSongsCount: 0,
+          masteredArrangementsCount: 0,
+          masteredMasterTierCount: 0,
+          masteredByTier: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+          recentTrend: { direction: 'new', label: 'Brak wystarczających danych', delta: null, currentAvg: null },
+          weeklyComparison: { thisWeekCount: 0, prevWeekCount: 0, thisWeekAvg: null, prevWeekAvg: null, delta: null },
+        };
+        const tierBars = DIFFICULTY_TIERS.map((m) => ({
+          tier: m.tier,
+          label: m.label,
+          sub: m.defaultScope === 'full' ? 'całość' : m.defaultScopeLabel,
+          value: prof.masteredByTier?.[m.tier] || 0,
+          total: prof.totalSongs || songs.length || 1,
+          valueLabel: `${prof.masteredByTier?.[m.tier] || 0} / ${prof.totalSongs || songs.length}`,
+        }));
+        const trendColor =
+          prof.recentTrend.direction === 'improving'
+            ? 'progress-kpi__val--sage'
+            : prof.recentTrend.direction === 'declining'
+            ? 'progress-kpi__val--vermilion'
+            : '';
+
+        return (
+          <div className="analytics-workspace" data-testid="progress-analytics-view">
+            <div className="progress-kpis">
+              <div className="progress-kpi">
+                <span className="progress-kpi__label">Poziom zaawansowania</span>
+                <div className="progress-kpi__val progress-kpi__val--brass">
+                  <span>{prof.skillTier.toFixed(1).replace('.', ',')}</span>
+                  <span className="progress-kpi__unit">/ 5</span>
+                </div>
+                <span className="progress-kpi__sub">{prof.rankLabel} — polecany poziom {prof.recommendedTier}</span>
+              </div>
+
+              <span className="vrule" aria-hidden="true" />
+
+              <div className="progress-kpi">
+                <span className="progress-kpi__label">Trend ostatnich 5 prób</span>
+                <div className={`progress-kpi__val ${trendColor}`}>
+                  {prof.recentTrend.delta !== null
+                    ? `${prof.recentTrend.delta > 0 ? '+' : prof.recentTrend.delta < 0 ? '−' : ''}${String(Math.abs(prof.recentTrend.delta)).replace('.', ',')}%`
+                    : prof.recentTrend.currentAvg !== null
+                    ? `${String(prof.recentTrend.currentAvg).replace('.', ',')}%`
+                    : '—'}
+                </div>
+                <span className="progress-kpi__sub">{prof.recentTrend.label}</span>
+              </div>
+
+              <span className="vrule" aria-hidden="true" />
+
+              <div className="progress-kpi">
+                <span className="progress-kpi__label">Opanowane aranżacje</span>
+                <div className="progress-kpi__val progress-kpi__val--steel">
+                  <span>{prof.masteredArrangementsCount}</span>
+                  <span className="progress-kpi__unit">/ {prof.totalArrangements.toLocaleString('pl-PL')}</span>
+                </div>
+                <span className="progress-kpi__sub">
+                  W tym {prof.masteredMasterTierCount} z {prof.totalSongs} wersji mistrzowskich
+                </span>
+              </div>
+
+              <span className="vrule" aria-hidden="true" />
+
+              <div className="progress-kpi">
+                <span className="progress-kpi__label">Ostatnie 7 dni</span>
+                <div className="progress-kpi__val">
+                  <span>{prof.weeklyComparison.thisWeekCount}</span>
+                  <span className="progress-kpi__unit">
+                    {prof.weeklyComparison.thisWeekCount === 1 ? 'próba' : 'prób'}
+                  </span>
+                </div>
+                <span className="progress-kpi__sub">
+                  {prof.weeklyComparison.thisWeekAvg !== null
+                    ? `Średnio ${String(prof.weeklyComparison.thisWeekAvg).replace('.', ',')}%${
+                        prof.weeklyComparison.delta !== null
+                          ? ` (${prof.weeklyComparison.delta > 0 ? '+' : prof.weeklyComparison.delta < 0 ? '−' : ''}${String(Math.abs(prof.weeklyComparison.delta)).replace('.', ',')}% vs poprz. tydz.)`
+                          : ''
+                      }`
+                    : `Poprzedni tydzień: ${prof.weeklyComparison.prevWeekCount}`}
+                </span>
+              </div>
+            </div>
+
+            <div className="analytics-grid">
+              <section className="walnut-well analytics-chart-panel" aria-label="Wykres postępu w czasie">
+                <div className="analytics-panel-head">
+                  <div>
+                    <h2 className="analytics-panel-title">
+                      Krzywa postępu
+                      {chartTier > 0 ? ` — Poziom ${chartTier} (${getTierMeta(chartTier).label})` : ' (wszystkie poziomy)'}
+                    </h2>
+                    <p className="analytics-panel-sub">{prof.rankHint}</p>
+                  </div>
+                  <div className="analytics-panel-controls">
+                    <div className="seg-group" role="group" aria-label="Metryka wykresu globalnego">
+                      {[
+                        ['accuracy', 'Trafność'],
+                        ['score', 'Wynik'],
+                        ['tempo', 'Tempo'],
+                      ].map(([key, lbl]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className="seg-btn"
+                          aria-pressed={chartMetric === key}
+                          onClick={() => setChartMetric(key)}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="seg-group" role="group" aria-label="Zakres czasu">
+                      {[
+                        [7, '7 dni'],
+                        [30, '30 dni'],
+                        [0, 'Wszystko'],
+                      ].map(([days, lbl]) => (
+                        <button
+                          key={days}
+                          type="button"
+                          className="seg-btn"
+                          aria-pressed={chartDays === days}
+                          onClick={() => setChartDays(days)}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <PerformanceLineChart
+                  series={globalSeries}
+                  metric={chartMetric}
+                  height={216}
+                  emptyText={
+                    chartTier > 0
+                      ? `Brak zapisanych podejść na poziomie ${chartTier} w wybranym okresie.`
+                      : 'Ukończ swój pierwszy utwór w Studiu, aby wykres pokazał trafność, wynik i trend.'
+                  }
+                  resolvePointTitle={(pt) => `${songTitleMap.get(pt.songId) || pt.songId} (Poz. ${pt.tier})`}
+                />
+              </section>
+
+              <section className="walnut-well analytics-tiers-panel" aria-label="Opanowanie według poziomów">
+                <h2 className="analytics-panel-title">Opanowanie repertuaru (1–5)</h2>
+                <p className="analytics-panel-sub">
+                  Kliknij poziom, aby odfiltrować wykres po lewej.
+                  {chartTier > 0 && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        className="repertoire-reset-link"
+                        onClick={() => setChartTier(0)}
+                      >
+                        Pokaż wszystkie
+                      </button>
+                    </>
+                  )}
+                </p>
+                <TierDistributionBars
+                  items={tierBars}
+                  totalPerTier={prof.totalSongs}
+                  activeTier={chartTier}
+                  onSelectTier={setChartTier}
+                />
+              </section>
+            </div>
+
+            <section className="analytics-songs-section" aria-label="Grane utwory i trend">
+              <div className="analytics-songs-head">
+                <h2 className="analytics-panel-title">
+                  Grane utwory ({playedSongsRows.length})
+                </h2>
+                <span className="page-caption">
+                  Kliknij tytuł lub „Szczegóły”, aby zobaczyć pełną drabinkę 1–5 i wykres konkretnego utworu.
+                </span>
+              </div>
+
+              {playedSongsRows.length === 0 ? (
+                <div className="empty-atelier">
+                  <p>Nie masz jeszcze ukończonych utworów. Zagraj dowolny utwór w zakładce Repertuar lub Ćwicz.</p>
+                </div>
+              ) : (
+                <div className="song-table-wrap">
+                  <table className="song-table">
+                    <thead>
+                      <tr>
+                        <th>Utwór</th>
+                        <th style={{ width: 170 }}>Opanowanie 1–5</th>
+                        <th style={{ width: 130 }}>Ostatnia próba</th>
+                        <th style={{ width: 100 }}>Trend</th>
+                        <th style={{ width: 92 }}>Wykres</th>
+                        <th style={{ width: 96 }}>Najlepszy</th>
+                        <th>Sugestia systemu</th>
+                        <th style={{ width: 150, textAlign: 'right' }} aria-label="Akcja" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {playedSongsRows.map((row) => {
+                        const isExpanded = expandedSongId === row.song.id;
+                        const detailTier = selectedTierBySong[row.song.id] || row.activeTier;
+                        return (
+                          <React.Fragment key={row.song.id}>
+                            <tr className={isExpanded ? 'song-row--expanded' : ''}>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="song-title-btn"
+                                  aria-expanded={isExpanded}
+                                  onClick={() => setExpandedSongId(isExpanded ? null : row.song.id)}
+                                >
+                                  <span className="song-title-cell">{row.song.title}</span>
+                                  <span className="song-artist-cell">
+                                    {row.song.artist} · {row.totalPlays}×
+                                  </span>
+                                </button>
+                              </td>
+                              <td>
+                                <TierLadderControl
+                                  size="sm"
+                                  selectedTier={detailTier}
+                                  recommendedTier={row.recommendation.tier}
+                                  statusMap={row.statusMap}
+                                  onSelectTier={(t) => {
+                                    setSelectedTierBySong((prev) => ({ ...prev, [row.song.id]: t }));
+                                    setExpandedSongId(row.song.id);
+                                  }}
+                                />
+                              </td>
+                              <td>
+                                <div className="song-last-cell">
+                                  <span className="song-last-cell__top">
+                                    Poz. {row.activeTier} · {row.latestGrade} {row.latestAccuracy}%
+                                  </span>
+                                  <span className="song-last-cell__when">{row.lastPlayedLabel}</span>
+                                </div>
+                              </td>
+                              <td>
+                                <TrendIndicator compact trend={row.trend} label={row.trendShort} />
+                              </td>
+                              <td>
+                                <TrendSparkline values={row.sparkline} trend={row.trend} />
+                              </td>
+                              <td className="song-score-cell">
+                                {row.bestGrade} {row.bestAccuracy}%
+                              </td>
+                              <td className="song-meta-cell">{row.recommendation.reason}</td>
+                              <td className="song-actions-cell">
+                                <div className="song-actions-inner">
+                                  <button
+                                    type="button"
+                                    className="btn btn--ghost"
+                                    style={{ padding: '4px 6px', fontSize: 12 }}
+                                    onClick={() => setExpandedSongId(isExpanded ? null : row.song.id)}
+                                  >
+                                    {isExpanded ? 'Zwiń' : 'Szczegóły'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn--brass-link"
+                                    onClick={() => onSelectSong?.(row.song, row.recommendation.tier)}
+                                  >
+                                    Zagraj
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                            {isExpanded && (
+                              <tr className="song-detail-row">
+                                <td colSpan={8}>
+                                  <SongDetailPanel
+                                    song={row.song}
+                                    selectedTier={detailTier}
+                                    onSelectTier={(t) =>
+                                      setSelectedTierBySong((prev) => ({ ...prev, [row.song.id]: t }))
+                                    }
+                                    onPlayTier={(songObj, t) => onSelectSong?.(songObj, t)}
+                                    progress={progress}
+                                    attempts={attempts}
+                                    pianistProfile={pianistProfile}
+                                    onClose={() => setExpandedSongId(null)}
+                                  />
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+        );
+      })()}
 
       {/* ── SCREEN 08: MONUMENTAL 10,000-HOUR MASTERY CLOCK ── */}
       {subTab === 'clock' && (
