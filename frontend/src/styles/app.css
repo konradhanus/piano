@@ -4982,3 +4982,649 @@
     gap: 10px;
   }
 }
+
+/* ══ CASIO LK-280 TONE BANK PICKER (STEINWAY EBONY & HAMMER BRASS) ════════ */
+
+/* Ensure desktop song table allows row quick-pick popovers to float unclipped */
+@media (min-width: 1180px) {
+  .song-table-wrap {
+    overflow: visible;
+  }
+}
+
+.song-tempo-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+.song-tempo-stack__dur {
+  font-size: 11px;
+  color: var(--at-muted);
+}
+
+/* Flat hairline-separated Tone Bank section inside SongDetailPanel (zero nested cards) */
+.tone-picker--panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--at-rule);
+}
+
+.tone-picker__panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.tone-picker__panel-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.tone-picker__section-title {
+  margin-bottom: 0;
+}
+
+.tone-picker__panel-current {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tone-picker__num {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--at-brass);
+  font-variant-numeric: tabular-nums;
+}
+
+.tone-picker__active-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--at-ivory);
+}
+
+.tone-picker__casio-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--at-muted);
+}
+
+.tone-picker__panel-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tone-picker__inline-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tone-picker__all-label {
+  font-size: 12px;
+  color: var(--at-felt);
+  white-space: nowrap;
+}
+
+.tone-picker__select {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  max-width: 240px;
+}
+
+.tone-picker__preview-btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+/* Machined 5-slot horizontal row (echoing TierLadderControl aesthetic) */
+.tone-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tone-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--at-rule);
+  border-radius: var(--radius-2);
+  background: var(--at-ebony);
+  color: var(--at-ivory);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
+}
+
+.tone-slot:hover {
+  background: var(--at-keybed);
+  border-color: var(--at-edge-hi);
+}
+
+.tone-slot--active {
+  background: var(--at-brass-soft);
+  border-color: var(--at-brass);
+}
+
+.tone-slot--active:hover {
+  background: var(--at-brass-soft);
+  border-color: var(--at-brass-hi);
+}
+
+.tone-slot__top {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tone-slot__num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--at-felt);
+  font-variant-numeric: tabular-nums;
+}
+
+.tone-slot--active .tone-slot__num {
+  color: var(--at-brass-hi);
+}
+
+.tone-slot__rank {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--at-muted);
+}
+
+.tone-rec-mark {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--at-brass);
+  white-space: nowrap;
+}
+
+.tone-slot__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--at-ivory);
+  line-height: 1.25;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tone-slot__tag {
+  font-size: 11.5px;
+  color: var(--at-muted);
+  line-height: 1.25;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tone-slot--active .tone-slot__tag {
+  color: var(--at-felt);
+}
+
+.tone-slot__bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.tone-slot--active .tone-slot__bar {
+  background: var(--at-brass);
+}
+
+.tone-picker__panel-hint {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--at-muted);
+}
+
+.tone-picker__reset-btn {
+  font-size: 12px;
+  padding: 0;
+}
+
+/* Library Table Inline Tone Trigger & Floating Quick-Picker Popover */
+.tone-cell-wrap {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.tone-inline-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 172px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-2);
+  background: var(--at-walnut);
+  color: var(--at-ivory);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--dur-micro) var(--ease-out),
+    background-color var(--dur-micro) var(--ease-out);
+}
+
+.tone-inline-trigger:hover {
+  border-color: var(--at-edge);
+  background: var(--at-keybed);
+}
+
+.tone-inline-trigger--open {
+  border-color: var(--at-brass);
+  background: var(--at-keybed);
+}
+
+.tone-inline-trigger__num {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--at-brass);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.tone-inline-trigger__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--at-ivory);
+  font-weight: 500;
+}
+
+.tone-inline-trigger__chev {
+  font-size: 10px;
+  color: var(--at-muted);
+  flex-shrink: 0;
+}
+
+.tone-popover-shell {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: var(--z-dropdown);
+  width: 392px;
+  max-width: min(392px, calc(100vw - 32px));
+  background: var(--at-walnut);
+  border: 1px solid var(--at-edge);
+  border-radius: var(--radius-3);
+  box-shadow: 0 18px 40px rgba(13, 12, 10, 0.72);
+  padding: 14px 16px;
+}
+
+.tone-popover-shell--up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+/* Popover Variant of SongTonePicker (Library Quick-Picker & Studio Header Deck) */
+.tone-picker--popover {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tone-picker__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--at-rule);
+}
+
+.tone-picker__head-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tone-picker__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--at-felt);
+}
+
+.tone-picker__active-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tone-picker__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tone-picker__close-btn {
+  padding: 4px 6px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.tone-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tone-option-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-2);
+  background: var(--at-ebony);
+  color: var(--at-ivory);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
+}
+
+.tone-option-row:hover {
+  background: var(--at-keybed);
+  border-color: var(--at-edge);
+}
+
+.tone-option-row--active {
+  background: var(--at-brass-soft);
+  border-color: var(--at-brass);
+}
+
+.tone-option-row__num {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--at-felt);
+  font-variant-numeric: tabular-nums;
+}
+
+.tone-option-row--active .tone-option-row__num {
+  color: var(--at-brass-hi);
+}
+
+.tone-option-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tone-option-row__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--at-ivory);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tone-option-row__meta {
+  font-size: 11px;
+  color: var(--at-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tone-option-row--active .tone-option-row__meta {
+  color: var(--at-felt);
+}
+
+.tone-option-row__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.tone-active-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--at-brass);
+}
+
+.tone-picker__all-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--at-rule);
+}
+
+.tone-picker__all-row .tone-picker__select {
+  flex: 1;
+  max-width: 215px;
+}
+
+.tone-picker__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--at-muted);
+  line-height: 1.4;
+}
+
+/* Studio Header Casio LK-280 Tone Deck */
+.studio-song-row {
+  position: relative;
+  z-index: 30;
+}
+
+.studio-tone-deck {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.studio-tone-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  max-width: 248px;
+  padding: 0 11px;
+  border: 1px solid var(--at-edge);
+  border-radius: var(--radius-2);
+  background: var(--at-walnut);
+  color: var(--at-ivory);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--dur-micro) var(--ease-out),
+    background-color var(--dur-micro) var(--ease-out);
+}
+
+.studio-tone-trigger:hover {
+  background: var(--at-keybed);
+  border-color: var(--at-edge-hi);
+}
+
+.studio-tone-trigger--open {
+  background: var(--at-keybed);
+  border-color: var(--at-brass);
+}
+
+.studio-tone-trigger__label {
+  font-size: 11.5px;
+  color: var(--at-muted);
+  flex-shrink: 0;
+}
+
+.studio-tone-trigger__num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--at-brass);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.studio-tone-trigger__name {
+  font-weight: 600;
+  color: var(--at-ivory);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-tone-trigger__chev {
+  font-size: 10px;
+  color: var(--at-muted);
+  flex-shrink: 0;
+}
+
+.studio-tone-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 120;
+  width: 416px;
+  max-width: min(416px, calc(100vw - 32px));
+  background: var(--at-walnut);
+  border: 1px solid var(--at-edge);
+  border-radius: var(--radius-3);
+  box-shadow: 0 20px 48px rgba(13, 12, 10, 0.8);
+  padding: 16px 18px;
+}
+
+/* MidiModal Active Tone Readout (flat hairline-bounded, zero nested card box) */
+.midi-tone-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.midi-tone-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.midi-tone-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.midi-tone-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.midi-tone-num {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--at-brass);
+  font-variant-numeric: tabular-nums;
+}
+
+.midi-tone-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--at-ivory);
+}
+
+.midi-tone-panel {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--at-felt);
+}
+
+.midi-tone-midi {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--at-muted);
+}
+
+.midi-tone-note {
+  font-size: 12.5px;
+  color: var(--at-felt);
+  line-height: 1.5;
+  margin: 0;
+}
+
+@media (max-width: 1240px) {
+  .studio-tone-trigger__label {
+    display: none;
+  }
+  .studio-tone-trigger {
+    max-width: 204px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .tone-picker__grid {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .tone-picker__grid {
+    grid-template-columns: 1fr;
+  }
+  .studio-tone-popover,
+  .tone-popover-shell {
+    width: min(360px, calc(100vw - 24px));
+  }
+}

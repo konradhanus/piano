@@ -35,6 +35,7 @@ import {
   recommendTierForSong,
 } from '../retention/skillAnalytics.js';
 import { TierLadderControl } from '../components/SongTierLadder.jsx';
+import { applyCasioTone, resolveToneForSong } from '../components/SongTonePicker.jsx';
 
 function formatSongInvestedTime(seconds, fallbackScore, songDuration) {
   let sec = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -65,6 +66,7 @@ export default function ReelsFeedView({
   stageTheme = 'ribbon',
   notation = 'pl',
   midiState = {},
+  selectedToneBySong = {},
   onSelectSong,
   onToggleFavorite,
 }) {
@@ -93,6 +95,14 @@ export default function ReelsFeedView({
   const slideRefs = useRef(new Map());
 
   const favoriteSet = useMemo(() => new Set(favorites || []), [favorites]);
+  const activeReelSong = items[activeIndex]?.song || null;
+
+  // Apply the active reel card's Casio LK-280 tone & Web Audio synth profile on scroll
+  useEffect(() => {
+    if (!activeReelSong) return;
+    const tone = resolveToneForSong(activeReelSong, selectedToneBySong);
+    applyCasioTone(tone, { preview: false });
+  }, [activeReelSong?.id, selectedToneBySong]);
   const songScores = progress?.songScores || {};
   const songPracticeSeconds = mastery?.songPracticeSeconds || {};
   const keyboardAudioActive = Boolean(

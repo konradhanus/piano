@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { casioMidi } from '../midi/casioMidi.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { midiToNoteName } from '../utils/musicTheory.js';
+import { DEFAULT_CASIO_TONE } from '../data/casioTones.js';
 
 export default function MidiModal({
   open,
@@ -16,6 +17,8 @@ export default function MidiModal({
   synthMuted,
   onToggleSynthMuted,
   notation,
+  activeTone = null,
+  onPreviewTone = null,
 }) {
   const dialogRef = useRef(null);
   const [testingLed, setTestingLed] = useState(false);
@@ -30,6 +33,7 @@ export default function MidiModal({
 
   const settings = midiState.settings;
   const hasOutput = Boolean(midiState.activeOutputId && midiState.activeOutputId !== '__none__');
+  const currentTone = midiState.activeTone || activeTone || DEFAULT_CASIO_TONE;
 
   const handleTestLeds = async () => {
     if (testingLed) return;
@@ -153,6 +157,49 @@ export default function MidiModal({
 
         <hr className="hrule" />
 
+        {/* Active Casio LK-280 Tone Bank Readout (flat, hairline-bounded, zero nested cards) */}
+        <div className="midi-tone-section" data-testid="midi-active-tone">
+          <div className="midi-tone-row">
+            <div className="midi-tone-info">
+              <span className="midi-ch__label midi-ch__label--brass">
+                Aktywne brzmienie Casio LK-280 (MIDI Ch 1)
+              </span>
+              <div className="midi-tone-value">
+                <span className="midi-tone-num">{currentTone.casioNumber}</span>
+                <span className="midi-tone-name">{currentTone.name}</span>
+                <span className="midi-tone-panel">{currentTone.casioName}</span>
+                <span className="midi-tone-midi">
+                  CC0 {currentTone.bankMsb} / PC {currentTone.program}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => {
+                if (onPreviewTone) {
+                  onPreviewTone(currentTone);
+                } else {
+                  pianoSynth.unlock();
+                  casioMidi.selectTone(currentTone);
+                  pianoSynth.setToneProfile(currentTone.synthProfile);
+                  pianoSynth.playPreviewChord(currentTone.synthProfile);
+                }
+              }}
+            >
+              Wyślij i odsłuchaj
+            </button>
+          </div>
+          <p className="midi-tone-note">
+            USB MIDI automatycznie wysyła Bank Select (CC0) i Program Change na kanale 1 (Odsłuch, próbki oraz MIDI Thru).
+            Aby grać na fizycznych klawiszach bezpośrednio tym brzmieniem, wpisz na panelu Casio{' '}
+            <span className="mono">TONE {currentTone.casioNumber}</span> albo ustaw{' '}
+            <span className="mono">FUNCTION / MIDI / Local / Off</span> i włącz MIDI Thru poniżej.
+          </p>
+        </div>
+
+        <hr className="hrule" />
+
         {/* Port Selectors */}
         <div className="midi-ports-grid">
           <div className="field-group" style={{ gap: 6 }}>
@@ -209,6 +256,22 @@ export default function MidiModal({
               aria-checked={Boolean(settings.sendAudioToCasio)}
               className="toggle-switch"
               onClick={() => casioMidi.updateSettings({ sendAudioToCasio: !settings.sendAudioToCasio })}
+            >
+              <span className="toggle-switch__knob" aria-hidden="true" />
+            </button>
+          </div>
+
+          <hr className="hrule" />
+
+          <div className="midi-toggle-row">
+            <span>MIDI Thru — kieruj fizyczne klawisze przez wybrane brzmienie MIDI (tylko przy Local Control = Off na Casio)</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.midiThruEnabled)}
+              className="toggle-switch"
+              data-testid="midi-thru-toggle"
+              onClick={() => casioMidi.updateSettings({ midiThruEnabled: !settings.midiThruEnabled })}
             >
               <span className="toggle-switch__knob" aria-hidden="true" />
             </button>

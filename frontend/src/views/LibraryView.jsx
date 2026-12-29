@@ -22,6 +22,7 @@ import {
   recommendTierForSong,
 } from '../retention/skillAnalytics.js';
 import { SongDetailPanel, TierLadderControl } from '../components/SongTierLadder.jsx';
+import { LibraryToneQuickPicker } from '../components/SongTonePicker.jsx';
 import { TrendIndicator } from '../components/ProgressCharts.jsx';
 
 const FAVORITES_FILTER_ID = '__favorites__';
@@ -65,6 +66,9 @@ export default function LibraryView({
   onCreateCategory,
   onDeleteCategory,
   onToggleSongInCategory,
+  selectedToneBySong = {},
+  onSelectSongTone = null,
+  midiConnected = false,
 }) {
   const [subTab, setSubTab] = useState('today'); // 'today' | 'refresh'
   const [query, setQuery] = useState('');
@@ -80,6 +84,7 @@ export default function LibraryView({
   const [creatingCat, setCreatingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [catMenuSongId, setCatMenuSongId] = useState(null);
+  const [toneMenuSongId, setToneMenuSongId] = useState(null);
   const [quickCatName, setQuickCatName] = useState('');
   const catMenuRef = useRef(null);
 
@@ -364,14 +369,14 @@ export default function LibraryView({
           <tr>
             <th style={{ width: 32 }} aria-label="Ulubione" />
             <th>Utwór</th>
-            <th style={{ width: 58 }}>Rok</th>
-            <th style={{ width: 132 }}>{secondaryMetaHeader}</th>
-            <th style={{ width: 210 }}>Poziom (1–5) i zakres</th>
-            <th style={{ width: 78 }}>Tempo</th>
-            <th style={{ width: 64 }}>Czas</th>
-            <th style={{ width: 150 }}>Ostatnio / trend</th>
-            <th style={{ width: 96 }}>Najlepszy</th>
-            <th style={{ width: 152, textAlign: 'right' }} aria-label="Akcja" />
+            <th style={{ width: 54 }}>Rok</th>
+            <th style={{ width: 118 }}>{secondaryMetaHeader}</th>
+            <th style={{ width: 176 }}>Brzmienie Casio</th>
+            <th style={{ width: 202 }}>Poziom (1–5) i zakres</th>
+            <th style={{ width: 84 }}>Tempo / Czas</th>
+            <th style={{ width: 138 }}>Ostatnio / trend</th>
+            <th style={{ width: 86 }}>Najlepszy</th>
+            <th style={{ width: 146, textAlign: 'right' }} aria-label="Akcja" />
           </tr>
         </thead>
         <tbody>
@@ -441,6 +446,21 @@ export default function LibraryView({
                     {groupBy === 'genre' ? getSongDecade(s) : getSongGenre(s)}
                   </td>
                   <td>
+                    <LibraryToneQuickPicker
+                      song={s}
+                      selectedToneId={selectedToneBySong[s.id] || null}
+                      onSelectTone={onSelectSongTone}
+                      midiConnected={midiConnected}
+                      isOpen={toneMenuSongId === s.id}
+                      openUpward={openUpward}
+                      onToggleOpen={() => {
+                        setCatMenuSongId(null);
+                        setToneMenuSongId((prev) => (prev === s.id ? null : s.id));
+                      }}
+                      onClose={() => setToneMenuSongId(null)}
+                    />
+                  </td>
+                  <td>
                     {!isCustomOrMidi ? (
                       <div className="song-tier-cell">
                         <TierLadderControl
@@ -462,8 +482,12 @@ export default function LibraryView({
                       <span className="song-meta-cell">{DIFFICULTY_LABELS[s.difficulty] || 'Własny'}</span>
                     )}
                   </td>
-                  <td className="song-mono-cell">{arr.bpm} BPM</td>
-                  <td className="song-mono-cell">{formatTime(arr.duration)}</td>
+                  <td className="song-mono-cell">
+                    <div className="song-tempo-stack">
+                      <span>{arr.bpm} BPM</span>
+                      <span className="song-tempo-stack__dur">{formatTime(arr.duration)}</span>
+                    </div>
+                  </td>
                   <td>
                     {tierAnalysis?.latest ? (
                       <div className="song-last-cell">
@@ -603,6 +627,9 @@ export default function LibraryView({
                         progress={progress}
                         attempts={attempts}
                         pianistProfile={pianistProfile}
+                        selectedToneId={selectedToneBySong[s.id] || null}
+                        onSelectTone={onSelectSongTone}
+                        midiConnected={midiConnected}
                         onClose={() => setExpandedSongId(null)}
                       />
                     </td>

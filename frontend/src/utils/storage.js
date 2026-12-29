@@ -26,6 +26,7 @@ const REWARDS_KEY = 'klawisz_rewards_v1';
 const GLICKO_KEY = 'klawisz_glicko_v1';
 const QUESTS_KEY = 'klawisz_quests_v1';
 const BANDIT_KEY = 'klawisz_bandit_v1';
+const SONG_TONES_KEY = 'klawisz_song_tones_v1';
 
 const MAX_ATTEMPTS_GLOBAL = 1500;
 const MAX_ATTEMPTS_PER_TIER = 60;
@@ -578,6 +579,42 @@ export function saveCustomCategories(categories) {
     localStorage.setItem(CUSTOM_CATEGORIES_KEY, JSON.stringify(categories));
   } catch {
     // ignore
+  }
+}
+
+export function loadSongTones() {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(SONG_TONES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean = {};
+    for (const [songId, toneId] of Object.entries(parsed)) {
+      if (typeof songId === 'string' && typeof toneId === 'string' && toneId.trim()) {
+        clean[songId] = toneId.trim();
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function saveSongTones(toneMap) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const clean = {};
+    if (toneMap && typeof toneMap === 'object' && !Array.isArray(toneMap)) {
+      for (const [songId, toneId] of Object.entries(toneMap)) {
+        if (typeof songId === 'string' && typeof toneId === 'string' && toneId.trim()) {
+          clean[songId] = toneId.trim();
+        }
+      }
+    }
+    localStorage.setItem(SONG_TONES_KEY, JSON.stringify(clean));
+  } catch {
+    // ignore quota errors
   }
 }
 

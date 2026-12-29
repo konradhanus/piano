@@ -17,6 +17,7 @@ import {
   recommendTierForSong,
 } from '../retention/skillAnalytics.js';
 import { PerformanceLineChart, TrendIndicator } from './ProgressCharts.jsx';
+import SongTonePicker from './SongTonePicker.jsx';
 
 /**
  * Compact 5-step tier switch (`1 2 3 4 5`) showing mastery status & recommended tier dot.
@@ -90,6 +91,9 @@ export function SongDetailPanel({
   progress,
   attempts = [],
   pianistProfile,
+  selectedToneId = null,
+  onSelectTone = null,
+  midiConnected = false,
   onClose = null,
 }) {
   const [metric, setMetric] = useState('accuracy'); // 'accuracy' | 'score' | 'tempo'
@@ -154,6 +158,14 @@ export function SongDetailPanel({
           )}
         </div>
       </div>
+
+      <SongTonePicker
+        song={song}
+        selectedToneId={selectedToneId}
+        onSelectTone={onSelectTone}
+        midiConnected={midiConnected}
+        variant="panel"
+      />
 
       <div className="song-detail-grid">
         {/* Left: Graded 1..5 Tier Ladder */}

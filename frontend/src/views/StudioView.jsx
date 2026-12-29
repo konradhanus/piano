@@ -51,6 +51,7 @@ import {
   recommendTierForSong,
 } from '../retention/skillAnalytics.js';
 import { TierLadderControl } from '../components/SongTierLadder.jsx';
+import SongTonePicker, { resolveToneForSong } from '../components/SongTonePicker.jsx';
 import { TrendIndicator, TrendSparkline } from '../components/ProgressCharts.jsx';
 
 function formatCompactPractice(seconds) {
@@ -93,6 +94,8 @@ export default function StudioView({
   mastery,
   isFavorite = false,
   onToggleFavorite,
+  selectedToneBySong = {},
+  onSelectSongTone = null,
 }) {
   const [mode, setMode] = useState('wait'); // 'wait' | 'rhythm' | 'demo'
   const [handMode, setHandMode] = useState(activeLesson?.handMode || 'both');
@@ -104,6 +107,7 @@ export default function StudioView({
   const [seekState, setSeekState] = useState({ version: 0, sec: 0 });
   const [waitNotes, setWaitNotes] = useState(null);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [toneOpen, setToneOpen] = useState(false);
   const [stats, setStats] = useState({
     hits: 0,
     perfect: 0,
@@ -135,6 +139,7 @@ export default function StudioView({
   const drillBannerTimerRef = useRef(null);
   const lessonLoadedAtRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
   const toolsRef = useRef(null);
+  const toneDeckRef = useRef(null);
 
   const showDrillBanner = useCallback((msg) => {
     setDrillBanner(msg);
@@ -177,15 +182,38 @@ export default function StudioView({
     }
   }, [song?.id, song?.tier, activeLesson?.id]);
 
-  // Close Tools popover on Escape
+  // Close Tools or Casio Tone popover on Escape / outside click
   useEffect(() => {
-    if (!toolsOpen) return;
+    if (!toolsOpen && !toneOpen) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') setToolsOpen(false);
+      if (e.key === 'Escape') {
+        setToolsOpen(false);
+        setToneOpen(false);
+      }
+    };
+    const onDocDown = (e) => {
+      if (toneOpen && toneDeckRef.current && !toneDeckRef.current.contains(e.target)) {
+        setToneOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [toolsOpen]);
+    document.addEventListener('pointerdown', onDocDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDocDown);
+    };
+  }, [toolsOpen, toneOpen]);
+
+  // Close tone popover when song changes
+  useEffect(() => {
+    setToneOpen(false);
+  }, [song?.id, activeLesson?.id]);
+
+  const songBaseId = song?.baseSongId || song?.id || null;
+  const activeTone = useMemo(
+    () => resolveToneForSong(song, selectedToneBySong),
+    [song, selectedToneBySong]
+  );
 
   const activeHandPreset =
     handMode === 'both'
@@ -944,6 +972,44 @@ export default function StudioView({
         </div>
 
         <div className="studio-telemetry">
+          <div ref={toneDeckRef} className="studio-tone-deck" data-testid="studio-tone-deck">
+            <button
+              type="button"
+              className={`studio-tone-trigger ${toneOpen ? 'studio-tone-trigger--open' : ''}`}
+              aria-expanded={toneOpen}
+              aria-haspopup="dialog"
+              data-testid="studio-tone-trigger"
+              onClick={() => {
+                setToolsOpen(false);
+                setToneOpen((v) => !v);
+              }}
+              title={`Brzmienie Casio LK-280: ${activeTone.casioNumber} ${activeTone.name} (${activeTone.casioName}) — kliknij, aby przełączyć brzmienie`}
+            >
+              <span className="studio-tone-trigger__label">Casio</span>
+              <span className="studio-tone-trigger__num">{activeTone.casioNumber}</span>
+              <span className="studio-tone-trigger__name">{activeTone.name}</span>
+              <span className="studio-tone-trigger__chev" aria-hidden="true">▾</span>
+            </button>
+
+            {toneOpen && (
+              <div
+                className="studio-tone-popover"
+                role="dialog"
+                data-testid="studio-tone-popover"
+                aria-label={`Wybór brzmienia Casio LK-280 dla ${song?.title || 'utworu'}`}
+              >
+                <SongTonePicker
+                  song={song}
+                  selectedToneId={songBaseId ? selectedToneBySong[songBaseId] || null : null}
+                  onSelectTone={onSelectSongTone}
+                  midiConnected={Boolean(midiState?.isConnected)}
+                  variant="popover"
+                  onClose={() => setToneOpen(false)}
+                />
+              </div>
+            )}
+          </div>
+          <span className="vrule" style={{ height: 26 }} aria-hidden="true" />
           <div className="tele-col">
             <span className="tele-col__label">Punkty</span>
             <span className="tele-col__val">{(stats.score || 0).toLocaleString('pl-PL')}</span>

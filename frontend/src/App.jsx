@@ -15,6 +15,8 @@ import { ALL_LESSONS } from './data/course.js';
 import { computePianistProfile, recommendTierForSong } from './retention/skillAnalytics.js';
 import { casioMidi } from './midi/casioMidi.js';
 import { pianoSynth } from './audio/pianoSynth.js';
+import { getCasioToneById } from './data/casioTones.js';
+import { applyCasioTone, resolveToneForSong } from './components/SongTonePicker.jsx';
 import { rearrangeLocalSong } from './midi/midiParser.js';
 import { buildApiUrl, parseApiJson, probeBackendHealth } from './utils/apiClient.js';
 import {
@@ -34,6 +36,7 @@ import {
   loadProgress,
   loadQuestsState,
   loadRewards,
+  loadSongTones,
   saveBanditState,
   saveCustomCategories,
   saveFavorites,
@@ -42,6 +45,7 @@ import {
   savePrefs,
   saveQuestsState,
   saveRewards,
+  saveSongTones,
 } from './utils/storage.js';
 import { applyQuestProgress } from './retention/questEngine.js';
 import { rollMysteryDrop } from './retention/rewardEngine.js';
@@ -138,6 +142,9 @@ export default function App() {
   const [mastery, setMastery] = useState(() => masteryTracker.getSnapshot());
   const [favorites, setFavorites] = useState(loadFavorites);
   const [customCategories, setCustomCategories] = useState(loadCustomCategories);
+  const [selectedToneBySong, setSelectedToneBySong] = useState(loadSongTones);
+  const selectedToneBySongRef = useRef(selectedToneBySong);
+  selectedToneBySongRef.current = selectedToneBySong;
 
   const [activeSong, setActiveSong] = useState(() => {
     const base = CURATED_SONGS.find((s) => s.id === 'oda-do-radosci') || CURATED_SONGS[0];
@@ -288,6 +295,8 @@ export default function App() {
     pianoSynth.setMuted(Boolean(prefs.synthMuted));
     pianoSynth.setVolume(prefs.volume ?? 0.78);
     pianoSynth.setVoice(prefs.synthVoice || 'acoustic');
+    const initialTone = resolveToneForSong(activeSong, selectedToneBySongRef.current);
+    applyCasioTone(initialTone, { preview: false });
     const unlockOnce = () => {
       pianoSynth.unlock();
       window.removeEventListener('pointerdown', unlockOnce);
@@ -300,6 +309,13 @@ export default function App() {
       window.removeEventListener('keydown', unlockOnce);
     };
   }, []);
+
+  // Automatically sync Casio LK-280 & browser synth tone whenever activeSong changes or entering Studio
+  useEffect(() => {
+    if (activeTab !== 'studio' && activeTab !== 'kurs') return;
+    const tone = resolveToneForSong(activeSong, selectedToneBySongRef.current);
+    applyCasioTone(tone, { preview: false });
+  }, [activeSong?.baseSongId, activeSong?.id, activeLesson?.id, activeTab]);
 
   useEffect(() => masteryTracker.onChange(setMastery), []);
 
@@ -406,6 +422,27 @@ export default function App() {
     [progress, attempts, glicko?.rating]
   );
 
+  const handleSelectSongTone = useCallback((songOrId, toneId, toneObj = null) => {
+    const songId =
+      typeof songOrId === 'string'
+        ? songOrId
+        : songOrId?.baseSongId || songOrId?.id || null;
+    const tone = toneObj || getCasioToneById(toneId);
+    if (!tone) return;
+
+    if (songId) {
+      setSelectedToneBySong((prev) => {
+        const next = { ...prev, [songId]: tone.id };
+        selectedToneBySongRef.current = next;
+        saveSongTones(next);
+        return next;
+      });
+    }
+
+    // Immediately switch Casio LK-280 over USB MIDI + browser synth + tasteful preview chord
+    applyCasioTone(tone, { preview: true });
+  }, []);
+
   const handleSelectSong = useCallback(
     (song, requestedTier = null) => {
       if (!song) return;
@@ -422,6 +459,8 @@ export default function App() {
         }
         resolved = getSongArrangement(base, resolvedTier) || base;
       }
+      const songTone = resolveToneForSong(resolved, selectedToneBySongRef.current);
+      applyCasioTone(songTone, { preview: false });
       setActiveLesson(null);
       setActiveSong(resolved);
       navigateTo('studio', null, { songId: resolved?.id || null, songTier: resolvedTier, lessonId: null });
@@ -796,6 +835,8 @@ export default function App() {
             isFavorite={favorites.includes(activeSong?.id)}
             onToggleFavorite={() => handleToggleFavorite(activeSong?.id)}
             mastery={mastery}
+            selectedToneBySong={selectedToneBySong}
+            onSelectSongTone={handleSelectSongTone}
           />
         )}
 
@@ -812,6 +853,7 @@ export default function App() {
             stageTheme={prefs.stageTheme || 'ribbon'}
             notation={prefs.notation || 'pl'}
             midiState={midiState}
+            selectedToneBySong={selectedToneBySong}
             onSelectSong={handleSelectSong}
             onToggleFavorite={handleToggleFavorite}
           />
@@ -836,6 +878,9 @@ export default function App() {
             onCreateCategory={handleCreateCategory}
             onDeleteCategory={handleDeleteCategory}
             onToggleSongInCategory={handleToggleSongInCategory}
+            selectedToneBySong={selectedToneBySong}
+            onSelectSongTone={handleSelectSongTone}
+            midiConnected={midiState.isConnected}
           />
         )}
 
@@ -908,6 +953,8 @@ export default function App() {
           handleUpdatePrefs({ synthMuted: muted });
         }}
         notation={prefs.notation}
+        activeTone={midiState.activeTone || resolveToneForSong(activeSong, selectedToneBySong)}
+        onPreviewTone={(tone) => applyCasioTone(tone, { preview: true })}
       />
     </div>
   );
