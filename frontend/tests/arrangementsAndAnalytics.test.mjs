@@ -121,6 +121,19 @@ test('Every single curated song (202) has a bespoke blueprint and 5 strictly gra
     CURATED_SONGS.find((s) => s.id === 'hes-a-pirate-easy').title,
     "He's a Pirate (Piraci z Karaibów)"
   );
+
+  // Flagship rock check: Metallica - Enter Sandman in full across all 5 difficulty tiers
+  const sandman = CURATED_SONGS.find((s) => s.id === 'metallica-enter-sandman');
+  assert.ok(sandman, 'Metallica - Enter Sandman must exist in CURATED_SONGS');
+  assert.equal(sandman.artist, 'Metallica');
+  assert.equal(sandman.year, 1991);
+  assert.equal(sandman.decade, 'Lata 90.');
+  const sandmanTiers = [1, 2, 3, 4, 5].map((t) => getSongArrangement(sandman, t));
+  assert.ok(sandmanTiers[3].duration >= 200, `Enter Sandman T4 should be full-length (>=200s), got ${sandmanTiers[3].duration}s`);
+  assert.ok(sandmanTiers[4].duration >= 220, `Enter Sandman T5 should be full concert length (>=220s), got ${sandmanTiers[4].duration}s`);
+  assert.ok(sandmanTiers[3].sections.length >= 14, `Enter Sandman T4 should have all 14 full-song sections, got ${sandmanTiers[3].sections.length}`);
+  assert.ok(sandmanTiers[4].sections.length >= 14, `Enter Sandman T5 should have all 14 full-song sections, got ${sandmanTiers[4].sections.length}`);
+  assert.equal(sandmanTiers[4].bpm, 123);
 });
 
 test('Per-tier storage records arrangementScores, attempt history, deltas & per-tier FSRS with legacy migration', () => {

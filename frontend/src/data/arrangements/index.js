@@ -60,8 +60,9 @@ import pack57 from './world/pack5.js';
 import pack58 from './world/pack6.js';
 import pack59 from './world/pack7.js';
 import pack60 from './world/pack8.js';
+import pack61 from './world/enterSandman.js';
 
-// Auto-generated registry of all bespoke full-length multi-tier song arrangement packs (61 packs).
+// Auto-generated registry of all bespoke full-length multi-tier song arrangement packs (62 packs).
 const PACKS = [
   pack00,
   pack01,
@@ -124,6 +125,7 @@ const PACKS = [
   pack58,
   pack59,
   pack60,
+  pack61,
 ];
 
 let initialized = false;
