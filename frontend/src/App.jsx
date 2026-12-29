@@ -422,6 +422,24 @@ export default function App() {
     [progress, attempts, glicko?.rating]
   );
 
+  const handleSelectLiveToneMode = useCallback(
+    (modeId) => {
+      if (!modeId) return;
+      casioMidi.updateSettings({ liveToneMode: modeId });
+      if (modeId === 'browser_synth') {
+        pianoSynth.unlock();
+        pianoSynth.setMuted(false);
+        handleUpdatePrefs({ synthMuted: false });
+      }
+      const currentTone =
+        casioMidi.activeTone || resolveToneForSong(activeSong, selectedToneBySongRef.current);
+      if (currentTone) {
+        applyCasioTone(currentTone, { preview: false });
+      }
+    },
+    [activeSong, handleUpdatePrefs]
+  );
+
   const handleSelectSongTone = useCallback((songOrId, toneId, toneObj = null) => {
     const songId =
       typeof songOrId === 'string'
@@ -837,6 +855,7 @@ export default function App() {
             mastery={mastery}
             selectedToneBySong={selectedToneBySong}
             onSelectSongTone={handleSelectSongTone}
+            onSelectLiveToneMode={handleSelectLiveToneMode}
           />
         )}
 
@@ -881,6 +900,8 @@ export default function App() {
             selectedToneBySong={selectedToneBySong}
             onSelectSongTone={handleSelectSongTone}
             midiConnected={midiState.isConnected}
+            midiState={midiState}
+            onSelectLiveToneMode={handleSelectLiveToneMode}
           />
         )}
 
@@ -955,6 +976,7 @@ export default function App() {
         notation={prefs.notation}
         activeTone={midiState.activeTone || resolveToneForSong(activeSong, selectedToneBySong)}
         onPreviewTone={(tone) => applyCasioTone(tone, { preview: true })}
+        onSelectLiveToneMode={handleSelectLiveToneMode}
       />
     </div>
   );

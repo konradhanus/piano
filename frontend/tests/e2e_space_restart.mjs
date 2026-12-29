@@ -202,7 +202,16 @@ try {
   };
 
   await cdp.send('Page.navigate', { url: `http://localhost:${PORT}/#studio` });
-  await sleep(1200);
+  let studioReady = false;
+  for (let i = 0; i < 60; i++) {
+    studioReady = await evalJs(
+      `Boolean(document.querySelector('canvas.stage-canvas') && document.querySelector('.seg-btn'))`
+    );
+    if (studioReady) break;
+    await sleep(150);
+  }
+  if (!studioReady) throw new Error('Studio did not mount within 9s');
+  await sleep(250);
 
   // ── SCENARIO 1: Finish song -> Summary opens -> press SPACE -> must rewind & draw falling notes! ──
   await completeCurrentSongQuickly('W rytmie');

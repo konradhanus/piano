@@ -94,6 +94,141 @@ function useGroupedCasioTones() {
   }, []);
 }
 
+const LIVE_TONE_MODES = [
+  { id: 'casio_sysex', label: 'Auto Casio (SysEx)' },
+  { id: 'casio_thru', label: 'Casio MIDI Thru' },
+  { id: 'browser_synth', label: 'Głośniki komputera' },
+];
+
+/**
+ * Calm 3-mode Live Keyboard Sound Switcher (Steinway Ebony & Hammer Brass, zero nested cards).
+ * Controls how physical Casio LK-280 key presses sound with the selected Tone Bank instrument.
+ */
+export function LiveToneModeControl({
+  midiState = null,
+  activeTone = DEFAULT_CASIO_TONE,
+  onSelectLiveToneMode = null,
+  compact = false,
+}) {
+  const [reconnecting, setReconnecting] = useState(false);
+
+  const liveMode = midiState?.settings?.liveToneMode || 'casio_sysex';
+  const isConnected = Boolean(midiState?.isConnected);
+  const sysexEnabled = Boolean(midiState?.sysexEnabled);
+  const syncStatus = midiState?.casioA01SyncStatus || 'idle';
+  const modelName = midiState?.casioModelName || '';
+  const toneNum = activeTone?.casioNumber || DEFAULT_CASIO_TONE.casioNumber;
+  const toneName = activeTone?.name || DEFAULT_CASIO_TONE.name;
+
+  const handleModeChange = (modeId) => {
+    if (onSelectLiveToneMode) {
+      onSelectLiveToneMode(modeId);
+    } else {
+      casioMidi.updateSettings({ liveToneMode: modeId });
+      if (modeId === 'browser_synth') {
+        pianoSynth.unlock();
+        pianoSynth.setMuted(false);
+      }
+    }
+  };
+
+  const handleEnableSysEx = async (e) => {
+    e.stopPropagation();
+    if (reconnecting) return;
+    setReconnecting(true);
+    try {
+      await casioMidi.reconnectWithSysEx();
+    } finally {
+      setReconnecting(false);
+    }
+  };
+
+  let dotClass = '';
+  let statusText = '';
+  let showSysExButton = false;
+
+  if (liveMode === 'casio_sysex') {
+    if (!isConnected) {
+      statusText = `Auto-synchronizacja klawiszy Casio A01 (SysEx) po podłączeniu USB. Panel LK-280: TONE ${toneNum}.`;
+    } else if (!sysexEnabled || syncStatus === 'no_sysex') {
+      dotClass = 'status-dot--brass';
+      statusText = `Wymaga zgody SysEx w przeglądarce, aby automatycznie zmieniać brzmienie fizycznych klawiszy (ręcznie: TONE ${toneNum}).`;
+      showSysExButton = Boolean(midiState?.supported);
+    } else if (syncStatus === 'synced_a01') {
+      dotClass = 'status-dot--sage';
+      statusText = `Casio A01 aktywne${modelName ? ` (${modelName})` : ''} — klawisze grają: ${toneNum} ${toneName}.`;
+    } else if (syncStatus === 'synced_soft_local') {
+      dotClass = 'status-dot--sage';
+      statusText = `Casio Soft-Local aktywne${modelName ? ` (${modelName})` : ''} — klawisze przez B01: ${toneNum} ${toneName}.`;
+    } else if (syncStatus === 'syncing') {
+      dotClass = 'status-dot--brass';
+      statusText = `Synchronizacja brzmienia ${toneNum} z Casio LK-280…`;
+    } else if (syncStatus === 'timeout') {
+      dotClass = 'status-dot--brass';
+      statusText = `Brak odpowiedzi SysEx z klawiatury — wybierz Casio MIDI Thru albo Głośniki komputera (panel: TONE ${toneNum}).`;
+    } else {
+      statusText = `Casio A01 gotowe (SysEx). Na panelu LK-280: TONE ${toneNum}.`;
+    }
+  } else if (liveMode === 'casio_thru') {
+    dotClass = isConnected ? 'status-dot--sage' : '';
+    statusText = `Na Casio ustaw raz: FUNCTION → [6] MIDI → [9] ENTER → [6][6] Local → [–] Off → FUNCTION (panel ręczny: TONE ${toneNum}).`;
+  } else {
+    dotClass = 'status-dot--sage';
+    statusText = `Ścisz pokrętło na Casio, aby słyszeć samo wybrane brzmienie (${toneNum} ${toneName}) z głośników komputera lub słuchawek.`;
+  }
+
+  return (
+    <div
+      className={`live-mode-bar ${compact ? 'live-mode-bar--compact' : ''}`}
+      data-testid={compact ? 'live-tone-mode-compact' : 'live-tone-mode-modal'}
+    >
+      <div className="live-mode-head">
+        <span className="live-mode-label">
+          {compact ? 'Dźwięk klawiszy' : 'Brzmienie fizycznych klawiszy Casio LK-280'}
+        </span>
+        <div
+          className="seg-group live-mode-seg"
+          role="radiogroup"
+          aria-label="Tryb brzmienia fizycznych klawiszy Casio"
+        >
+          {LIVE_TONE_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={liveMode === m.id}
+              aria-pressed={liveMode === m.id}
+              data-testid={`live-tone-mode-${m.id}`}
+              className="seg-btn"
+              onClick={() => handleModeChange(m.id)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="live-mode-status" data-testid="live-tone-mode-status">
+        <span className="live-mode-status__text">
+          {dotClass && <span className={`status-dot ${dotClass}`} aria-hidden="true" />}
+          <span>{statusText}</span>
+        </span>
+        {showSysExButton && (
+          <button
+            type="button"
+            className="btn btn--sm live-mode-sysex-btn"
+            data-testid="enable-sysex-btn"
+            disabled={reconnecting}
+            onClick={handleEnableSysEx}
+          >
+            {reconnecting ? 'Łączenie…' : 'Włącz SysEx'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Tactile 5-tone recommended Casio LK-280 selector + full 41-tone grouped dropdown + preview button.
  *
@@ -106,6 +241,8 @@ export default function SongTonePicker({
   selectedToneId = null,
   onSelectTone,
   midiConnected = false,
+  midiState = null,
+  onSelectLiveToneMode = null,
   variant = 'panel', // 'panel' | 'popover'
   onClose = null,
 }) {
@@ -121,6 +258,14 @@ export default function SongTonePicker({
   );
 
   const isRecommendedSelected = recommended.some((t) => t.id === activeTone.id);
+  const resolvedMidiState = midiState || {
+    isConnected: Boolean(midiConnected),
+    sysexEnabled: false,
+    casioA01SyncStatus: 'idle',
+    casioModelName: '',
+    supported: typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function',
+    settings: casioMidi.settings,
+  };
 
   const handlePickTone = (tone) => {
     if (!tone) return;
@@ -238,13 +383,16 @@ export default function SongTonePicker({
           </select>
         </div>
 
-        <div className="tone-picker__foot">
-          <span>
-            {midiConnected
-              ? `Aktywne przez USB MIDI (Ch 1). Panel LK-280: TONE ${activeTone.casioNumber}`
-              : `Podgląd w przeglądarce. Na Casio LK-280 wybierz TONE ${activeTone.casioNumber}`}
-          </span>
-          {!isRecommendedSelected && recommended[0] && (
+        <LiveToneModeControl
+          midiState={resolvedMidiState}
+          activeTone={activeTone}
+          onSelectLiveToneMode={onSelectLiveToneMode}
+          compact
+        />
+
+        {!isRecommendedSelected && recommended[0] && (
+          <div className="tone-picker__foot">
+            <span>Panel Casio LK-280: TONE {activeTone.casioNumber}</span>
             <button
               type="button"
               className="btn btn--brass-link tone-picker__reset-btn"
@@ -252,8 +400,8 @@ export default function SongTonePicker({
             >
               Domyślne ({recommended[0].casioNumber})
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -342,18 +490,24 @@ export default function SongTonePicker({
         })}
       </div>
 
-      <div className="tone-picker__panel-hint">
-        <span>
-          Kliknięcie natychmiast przełącza brzmienie {midiConnected ? 'na Casio LK-280 (USB MIDI Ch 1) i w przeglądarce' : 'w syntezatorze (oraz na Casio LK-280 po podłączeniu USB)'}.
-        </span>
+      <div className="tone-picker__panel-foot">
+        <LiveToneModeControl
+          midiState={resolvedMidiState}
+          activeTone={activeTone}
+          onSelectLiveToneMode={onSelectLiveToneMode}
+          compact
+        />
         {!isRecommendedSelected && recommended[0] && (
-          <button
-            type="button"
-            className="btn btn--brass-link tone-picker__reset-btn"
-            onClick={() => handlePickTone(recommended[0])}
-          >
-            Przywróć polecane ({recommended[0].casioNumber})
-          </button>
+          <div className="tone-picker__panel-hint">
+            <span>Wybrano własne brzmienie ({activeTone.casioNumber} {activeTone.name}).</span>
+            <button
+              type="button"
+              className="btn btn--brass-link tone-picker__reset-btn"
+              onClick={() => handlePickTone(recommended[0])}
+            >
+              Przywróć polecane ({recommended[0].casioNumber})
+            </button>
+          </div>
         )}
       </div>
     </section>
@@ -369,6 +523,8 @@ export function LibraryToneQuickPicker({
   selectedToneId = null,
   onSelectTone,
   midiConnected = false,
+  midiState = null,
+  onSelectLiveToneMode = null,
   isOpen = false,
   onToggleOpen,
   onClose,
@@ -432,6 +588,8 @@ export function LibraryToneQuickPicker({
             selectedToneId={selectedToneId}
             onSelectTone={onSelectTone}
             midiConnected={midiConnected}
+            midiState={midiState}
+            onSelectLiveToneMode={onSelectLiveToneMode}
             variant="popover"
             onClose={onClose}
           />

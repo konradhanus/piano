@@ -337,10 +337,13 @@ export default function FallingNotesStage({
       const now = performance.now();
 
       pianoSynth.unlock();
+      const playBrowserOnMidi = casioMidi.shouldPlayBrowserSynthOnMidiInput();
       const routeToKeyboard = casioMidi.shouldRoutePlaybackToKeyboard();
       if (source === 'midi') {
-        // When user physically plays on their connected keyboard, avoid doubling sound on laptop speakers
-        if (!routeToKeyboard) {
+        // Play browser synth immediately when user chose 'browser_synth' mode (so physical Casio keys
+        // sound with the selected Trumpets / Distortion Guitar / etc. through PC speakers/headphones),
+        // or when playback isn't routed to the keyboard speakers.
+        if (playBrowserOnMidi || !routeToKeyboard) {
           pianoSynth.noteOn(pitch, velocity);
         }
       } else {

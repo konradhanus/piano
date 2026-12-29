@@ -69,6 +69,8 @@ export default function LibraryView({
   selectedToneBySong = {},
   onSelectSongTone = null,
   midiConnected = false,
+  midiState = null,
+  onSelectLiveToneMode = null,
 }) {
   const [subTab, setSubTab] = useState('today'); // 'today' | 'refresh'
   const [query, setQuery] = useState('');
@@ -451,6 +453,8 @@ export default function LibraryView({
                       selectedToneId={selectedToneBySong[s.id] || null}
                       onSelectTone={onSelectSongTone}
                       midiConnected={midiConnected}
+                      midiState={midiState}
+                      onSelectLiveToneMode={onSelectLiveToneMode}
                       isOpen={toneMenuSongId === s.id}
                       openUpward={openUpward}
                       onToggleOpen={() => {
@@ -630,6 +634,8 @@ export default function LibraryView({
                         selectedToneId={selectedToneBySong[s.id] || null}
                         onSelectTone={onSelectSongTone}
                         midiConnected={midiConnected}
+                        midiState={midiState}
+                        onSelectLiveToneMode={onSelectLiveToneMode}
                         onClose={() => setExpandedSongId(null)}
                       />
                     </td>

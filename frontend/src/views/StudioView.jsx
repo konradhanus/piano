@@ -96,6 +96,7 @@ export default function StudioView({
   onToggleFavorite,
   selectedToneBySong = {},
   onSelectSongTone = null,
+  onSelectLiveToneMode = null,
 }) {
   const [mode, setMode] = useState('wait'); // 'wait' | 'rhythm' | 'demo'
   const [handMode, setHandMode] = useState(activeLesson?.handMode || 'both');
@@ -214,6 +215,13 @@ export default function StudioView({
     () => resolveToneForSong(song, selectedToneBySong),
     [song, selectedToneBySong]
   );
+  const liveToneMode = midiState?.settings?.liveToneMode || 'casio_sysex';
+  const casioToneSynced =
+    Boolean(midiState?.isConnected) &&
+    ((liveToneMode === 'casio_sysex' &&
+      (midiState?.casioA01SyncStatus === 'synced_a01' ||
+        midiState?.casioA01SyncStatus === 'synced_soft_local')) ||
+      liveToneMode === 'casio_thru');
 
   const activeHandPreset =
     handMode === 'both'
@@ -985,7 +993,12 @@ export default function StudioView({
               }}
               title={`Brzmienie Casio LK-280: ${activeTone.casioNumber} ${activeTone.name} (${activeTone.casioName}) — kliknij, aby przełączyć brzmienie`}
             >
-              <span className="studio-tone-trigger__label">Casio</span>
+              <span className="studio-tone-trigger__label">
+                {liveToneMode === 'browser_synth' ? 'PC' : 'Casio'}
+              </span>
+              {(casioToneSynced || liveToneMode === 'browser_synth') && (
+                <span className="status-dot status-dot--sage studio-tone-trigger__dot" aria-hidden="true" />
+              )}
               <span className="studio-tone-trigger__num">{activeTone.casioNumber}</span>
               <span className="studio-tone-trigger__name">{activeTone.name}</span>
               <span className="studio-tone-trigger__chev" aria-hidden="true">▾</span>
@@ -1003,6 +1016,8 @@ export default function StudioView({
                   selectedToneId={songBaseId ? selectedToneBySong[songBaseId] || null : null}
                   onSelectTone={onSelectSongTone}
                   midiConnected={Boolean(midiState?.isConnected)}
+                  midiState={midiState}
+                  onSelectLiveToneMode={onSelectLiveToneMode}
                   variant="popover"
                   onClose={() => setToneOpen(false)}
                 />

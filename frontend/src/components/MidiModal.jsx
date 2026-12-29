@@ -9,6 +9,7 @@ import { casioMidi } from '../midi/casioMidi.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { midiToNoteName } from '../utils/musicTheory.js';
 import { DEFAULT_CASIO_TONE } from '../data/casioTones.js';
+import { LiveToneModeControl } from './SongTonePicker.jsx';
 
 export default function MidiModal({
   open,
@@ -19,6 +20,7 @@ export default function MidiModal({
   notation,
   activeTone = null,
   onPreviewTone = null,
+  onSelectLiveToneMode = null,
 }) {
   const dialogRef = useRef(null);
   const [testingLed, setTestingLed] = useState(false);
@@ -74,7 +76,7 @@ export default function MidiModal({
     : midiState.errorMessage
     ? midiState.errorMessage
     : midiState.isConnected
-    ? `Połączono z ${midiState.connectedName} (wykryto kanały nawigacji ${settings.leftChannel} i ${settings.rightChannel}).`
+    ? `Połączono z ${midiState.connectedName}${midiState.casioModelName ? ` (${midiState.casioModelName})` : ''} — kanały diod ${settings.leftChannel}/${settings.rightChannel}${midiState.sysexEnabled ? ', SysEx aktywny' : ''}.`
     : 'Gotowe do połączenia — podłącz Casio LK-280 kablem USB i kliknij Odśwież porty USB.';
 
   return (
@@ -190,11 +192,14 @@ export default function MidiModal({
               Wyślij i odsłuchaj
             </button>
           </div>
+          <LiveToneModeControl
+            midiState={midiState}
+            activeTone={currentTone}
+            onSelectLiveToneMode={onSelectLiveToneMode}
+          />
           <p className="midi-tone-note">
-            USB MIDI automatycznie wysyła Bank Select (CC0) i Program Change na kanale 1 (Odsłuch, próbki oraz MIDI Thru).
-            Aby grać na fizycznych klawiszach bezpośrednio tym brzmieniem, wpisz na panelu Casio{' '}
-            <span className="mono">TONE {currentTone.casioNumber}</span> albo ustaw{' '}
-            <span className="mono">FUNCTION / MIDI / Local / Off</span> i włącz MIDI Thru poniżej.
+            Odsłuch i próbki wysyłają Bank Select (CC0) + Program Change na kanale 1. Ręcznie na panelu Casio LK-280 możesz też zawsze wpisać{' '}
+            <span className="mono">TONE {currentTone.casioNumber}</span>.
           </p>
         </div>
 

@@ -94,6 +94,8 @@ export function SongDetailPanel({
   selectedToneId = null,
   onSelectTone = null,
   midiConnected = false,
+  midiState = null,
+  onSelectLiveToneMode = null,
   onClose = null,
 }) {
   const [metric, setMetric] = useState('accuracy'); // 'accuracy' | 'score' | 'tempo'
@@ -164,6 +166,8 @@ export function SongDetailPanel({
         selectedToneId={selectedToneId}
         onSelectTone={onSelectTone}
         midiConnected={midiConnected}
+        midiState={midiState}
+        onSelectLiveToneMode={onSelectLiveToneMode}
         variant="panel"
       />
 
