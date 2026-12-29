@@ -31,6 +31,11 @@ import {
   needsEngineRewindOnPlay,
   resetEngineForRestart,
 } from './playbackState.js';
+import {
+  collectCheaterCandidates,
+  resolveCheaterNoteOff,
+  resolveCheaterNoteOn,
+} from './cheaterEngine.js';
 
 function readStagePalette(themeId) {
   const override = getStageThemePalette(themeId);
@@ -108,6 +113,7 @@ export default function FallingNotesStage({
   onWaitPromptChange,
   onStopRequest,
   onPausedKeyPress,
+  cheaterMode = false,
 }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -180,6 +186,7 @@ export default function FallingNotesStage({
     showFingers,
     stageTheme,
     loopRange,
+    cheaterMode,
     onTimeUpdate,
     onStatsUpdate,
     onSongComplete,
@@ -189,6 +196,35 @@ export default function FallingNotesStage({
     onStopRequest,
     onPausedKeyPress,
   };
+
+  // CHEATER Mode remap tables: rawPitch -> mappedPitch|null, rawPitch -> 'casio'|'synth'
+  const cheaterRemapRef = useRef(new Map());
+  const cheaterAudioRouteRef = useRef(new Map());
+
+  const releaseAllCheaterNotes = useCallback(() => {
+    const st = engineRef.current;
+    for (const [rawPitch, mappedPitch] of Array.from(cheaterRemapRef.current.entries())) {
+      const route = cheaterAudioRouteRef.current.get(rawPitch);
+      if (typeof mappedPitch === 'number') {
+        if (route === 'casio') {
+          casioMidi.sendCheaterAudioNote(mappedPitch, 0, false);
+        } else if (route === 'synth') {
+          pianoSynth.noteOff(mappedPitch);
+        }
+        st.pressedPitches.delete(mappedPitch);
+      }
+    }
+    cheaterRemapRef.current.clear();
+    cheaterAudioRouteRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    if (!cheaterMode) {
+      releaseAllCheaterNotes();
+    }
+  }, [cheaterMode, releaseAllCheaterNotes]);
+
+  useEffect(() => () => releaseAllCheaterNotes(), [releaseAllCheaterNotes]);
 
   const isTargetHand = useCallback((hand, currentHandMode) => {
     if (currentHandMode === 'both') return true;
@@ -244,13 +280,14 @@ export default function FallingNotesStage({
       multiplier: 1,
     };
 
+    releaseAllCheaterNotes();
     casioMidi.allLightsOff();
     pianoSynth.allNotesOff();
     propsRef.current.onTimeUpdate?.(0, st.duration);
     propsRef.current.onStatsUpdate?.({ ...st.stats });
     propsRef.current.onMistakesUpdate?.([]);
     propsRef.current.onWaitPromptChange?.(null);
-  }, [song, isTargetHand]);
+  }, [song, isTargetHand, releaseAllCheaterNotes]);
 
   useEffect(() => {
     const st = engineRef.current;
@@ -283,10 +320,11 @@ export default function FallingNotesStage({
         st.noteState[i] = st.notes[i].start < target - 0.05 ? 3 : 0;
       }
     }
+    releaseAllCheaterNotes();
     casioMidi.allLightsOff();
     pianoSynth.allNotesOff();
     propsRef.current.onTimeUpdate?.(Math.max(0, st.songTime), st.duration);
-  }, [seekVersion, seekTargetSec, isTargetHand]);
+  }, [seekVersion, seekTargetSec, isTargetHand, releaseAllCheaterNotes]);
 
   const prevIsPlayingRef = useRef(false);
 
@@ -320,38 +358,126 @@ export default function FallingNotesStage({
         propsRef.current.onWaitPromptChange?.(null);
       }
     } else if (!isPlaying) {
+      releaseAllCheaterNotes();
       casioMidi.allLightsOff();
       pianoSynth.allNotesOff();
       setCountdown(0);
     }
-  }, [isPlaying, mode, song?.id, isTargetHand]);
+  }, [isPlaying, mode, song?.id, isTargetHand, releaseAllCheaterNotes]);
 
   // Freeze active mastery clock immediately only when leaving/unmounting Studio stage
   useEffect(() => () => masteryTracker.setPlaybackState(false, 'wait'), []);
 
   // Process a user key press (from Casio LK-280 USB MIDI, mouse/touch, or QWERTY)
   const handleUserNoteOn = useCallback(
-    (pitch, velocity = 90, source = 'midi') => {
+    (rawPitch, velocity = 90, source = 'midi') => {
       const st = engineRef.current;
       const p = propsRef.current;
       const now = performance.now();
 
-      pianoSynth.unlock();
-      const playBrowserOnMidi = casioMidi.shouldPlayBrowserSynthOnMidiInput();
-      const routeToKeyboard = casioMidi.shouldRoutePlaybackToKeyboard();
-      if (source === 'midi') {
-        // Play browser synth immediately when user chose 'browser_synth' mode (so physical Casio keys
-        // sound with the selected Trumpets / Distortion Guitar / etc. through PC speakers/headphones),
-        // or when playback isn't routed to the keyboard speakers.
-        if (playBrowserOnMidi || !routeToKeyboard) {
-          pianoSynth.noteOn(pitch, velocity);
+      let pitch = rawPitch;
+
+      if (p.cheaterMode && p.mode !== 'demo') {
+        // Release any stale mapping if the same raw key re-triggers before Note Off
+        if (cheaterRemapRef.current.has(rawPitch)) {
+          const prev = resolveCheaterNoteOff({
+            rawPitch,
+            activeRemap: cheaterRemapRef.current,
+          });
+          const prevRoute = cheaterAudioRouteRef.current.get(rawPitch);
+          cheaterAudioRouteRef.current.delete(rawPitch);
+          if (prev.mappedPitch !== null) {
+            if (prevRoute === 'casio') casioMidi.sendCheaterAudioNote(prev.mappedPitch, 0, false);
+            else pianoSynth.noteOff(prev.mappedPitch);
+            st.pressedPitches.delete(prev.mappedPitch);
+          }
+        }
+
+        if (p.isPlaying) {
+          const candidates = collectCheaterCandidates(st.notes, st.songTime, {
+            handFilter: p.handMode || 'both',
+            noteState: st.noteState,
+            waitClusterIndices: p.mode === 'wait' ? st.waitClusterIndices : null,
+            lookaheadSec: p.mode === 'wait' ? 0.48 : 0.28,
+            chordWindowSec: 0.14,
+            waitModePaused: Boolean(p.mode === 'wait' && st.waitingNow),
+            allowNextCluster: Boolean(p.mode === 'wait' && st.waitingNow),
+          });
+          const activeHeldMapped = new Set(
+            Array.from(cheaterRemapRef.current.values()).filter((v) => typeof v === 'number')
+          );
+          const res = resolveCheaterNoteOn({
+            rawPitch,
+            candidateTargets: candidates,
+            activeRemap: cheaterRemapRef.current,
+            activeHeldMapped,
+          });
+
+          if (res.action === 'mute' || typeof res.mappedPitch !== 'number') {
+            // Silence wrong key during rest/silence without scoring a miss or sounding a wrong note
+            cheaterRemapRef.current.set(rawPitch, null);
+            return;
+          }
+
+          pitch = res.mappedPitch;
+          cheaterRemapRef.current.set(rawPitch, pitch);
+
+          if (source === 'midi') {
+            if (casioMidi.shouldRouteCheaterToCasio()) {
+              casioMidi.sendCheaterAudioNote(pitch, velocity, true);
+              cheaterAudioRouteRef.current.set(rawPitch, 'casio');
+            } else {
+              pianoSynth.unlock();
+              pianoSynth.noteOn(pitch, velocity);
+              cheaterAudioRouteRef.current.set(rawPitch, 'synth');
+            }
+          } else if (casioMidi.shouldRoutePlaybackToKeyboard()) {
+            casioMidi.sendCheaterAudioNote(pitch, velocity, true);
+            cheaterAudioRouteRef.current.set(rawPitch, 'casio');
+          } else {
+            pianoSynth.unlock();
+            pianoSynth.noteOn(pitch, velocity);
+            cheaterAudioRouteRef.current.set(rawPitch, 'synth');
+          }
+        } else {
+          // Paused / pre-start: keep keys responsive (including hands-free lesson start)
+          cheaterRemapRef.current.set(rawPitch, pitch);
+          if (source === 'midi') {
+            if (casioMidi.shouldRouteCheaterToCasio()) {
+              casioMidi.sendCheaterAudioNote(pitch, velocity, true);
+              cheaterAudioRouteRef.current.set(rawPitch, 'casio');
+            } else {
+              pianoSynth.unlock();
+              pianoSynth.noteOn(pitch, velocity);
+              cheaterAudioRouteRef.current.set(rawPitch, 'synth');
+            }
+          } else if (casioMidi.shouldRoutePlaybackToKeyboard()) {
+            casioMidi.sendCheaterAudioNote(pitch, velocity, true);
+            cheaterAudioRouteRef.current.set(rawPitch, 'casio');
+          } else {
+            pianoSynth.unlock();
+            pianoSynth.noteOn(pitch, velocity);
+            cheaterAudioRouteRef.current.set(rawPitch, 'synth');
+          }
         }
       } else {
-        // Mouse click or QWERTY key press: route straight to connected keyboard if available, else laptop synth
-        if (routeToKeyboard) {
-          casioMidi.sendAudioNote(pitch, velocity, true);
+        pianoSynth.unlock();
+        const playBrowserOnMidi = casioMidi.shouldPlayBrowserSynthOnMidiInput();
+        const routeToKeyboard = casioMidi.shouldRoutePlaybackToKeyboard();
+        if (source === 'midi') {
+          // Play browser synth immediately when user chose 'browser_synth' mode (so physical Casio keys
+          // sound with the selected Trumpets / Distortion Guitar / etc. through PC speakers/headphones),
+          // or when playback isn't routed to the keyboard speakers.
+          if (playBrowserOnMidi || !routeToKeyboard) {
+            pianoSynth.noteOn(pitch, velocity);
+          }
         } else {
-          pianoSynth.noteOn(pitch, velocity);
+          // Mouse click or QWERTY key press: route straight to connected keyboard if available, else laptop synth
+          if (routeToKeyboard) {
+            casioMidi.sendAudioNote(pitch, velocity, true);
+          } else {
+            pianoSynth.noteOn(pitch, velocity);
+          }
         }
       }
       masteryTracker.recordPlayActivity();
@@ -516,6 +642,38 @@ export default function FallingNotesStage({
   const handleUserNoteOff = useCallback((pitch, source = 'midi') => {
     const st = engineRef.current;
     const p = propsRef.current;
+
+    if (cheaterRemapRef.current.has(pitch)) {
+      const { mappedPitch } = resolveCheaterNoteOff({
+        rawPitch: pitch,
+        activeRemap: cheaterRemapRef.current,
+      });
+      const route = cheaterAudioRouteRef.current.get(pitch);
+      cheaterAudioRouteRef.current.delete(pitch);
+
+      if (mappedPitch !== null) {
+        let stillHeldElsewhere = false;
+        for (const otherMapped of cheaterRemapRef.current.values()) {
+          if (otherMapped === mappedPitch) {
+            stillHeldElsewhere = true;
+            break;
+          }
+        }
+        if (!stillHeldElsewhere) {
+          if (route === 'casio') {
+            casioMidi.sendCheaterAudioNote(mappedPitch, 0, false);
+          } else {
+            pianoSynth.noteOff(mappedPitch);
+          }
+          st.pressedPitches.delete(mappedPitch);
+          if (source !== 'midi' && !p.isPlaying) {
+            casioMidi.lightKeyOff(mappedPitch, mappedPitch >= 60 ? 'right' : 'left', 160);
+          }
+        }
+      }
+      return;
+    }
+
     st.pressedPitches.delete(pitch);
     pianoSynth.noteOff(pitch);
     if (source !== 'midi') {

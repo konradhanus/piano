@@ -21,6 +21,7 @@ export default function MidiModal({
   activeTone = null,
   onPreviewTone = null,
   onSelectLiveToneMode = null,
+  cheaterMode = false,
 }) {
   const dialogRef = useRef(null);
   const [testingLed, setTestingLed] = useState(false);
@@ -197,6 +198,29 @@ export default function MidiModal({
             activeTone={currentTone}
             onSelectLiveToneMode={onSelectLiveToneMode}
           />
+          {cheaterMode && (
+            <div className="midi-cheater-hint" data-testid="midi-cheater-hint">
+              <span
+                className={`status-dot ${
+                  midiState.cheaterMutedA01 ||
+                  settings.liveToneMode === 'casio_thru' ||
+                  settings.liveToneMode === 'browser_synth'
+                    ? 'status-dot--sage'
+                    : 'status-dot--brass'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {midiState.cheaterMutedA01
+                  ? 'Tryb CHEATER aktywny — Casio A01 wyciszone przez SysEx, głośniki grają wyłącznie poprawne nuty.'
+                  : settings.liveToneMode === 'casio_thru'
+                  ? 'Tryb CHEATER aktywny (MIDI Thru) — przy Local = Off na Casio błędne klawisze są wyciszone.'
+                  : settings.liveToneMode === 'browser_synth'
+                  ? 'Tryb CHEATER aktywny (Głośniki komputera) — przeglądarka gra wyłącznie poprawne nuty (ścisz Casio).'
+                  : 'Tryb CHEATER: aby Casio nie grało błędnego klawisza, włącz SysEx, ustaw Local = Off (MIDI Thru) lub wybierz Głośniki komputera.'}
+              </span>
+            </div>
+          )}
           <p className="midi-tone-note">
             Odsłuch i próbki wysyłają Bank Select (CC0) + Program Change na kanale 1. Ręcznie na panelu Casio LK-280 możesz też zawsze wpisać{' '}
             <span className="mono">TONE {currentTone.casioNumber}</span>.

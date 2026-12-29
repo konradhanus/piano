@@ -97,6 +97,7 @@ export default function StudioView({
   selectedToneBySong = {},
   onSelectSongTone = null,
   onSelectLiveToneMode = null,
+  cheaterMode = false,
 }) {
   const [mode, setMode] = useState('wait'); // 'wait' | 'rhythm' | 'demo'
   const [handMode, setHandMode] = useState(activeLesson?.handMode || 'both');
@@ -222,6 +223,11 @@ export default function StudioView({
       (midiState?.casioA01SyncStatus === 'synced_a01' ||
         midiState?.casioA01SyncStatus === 'synced_soft_local')) ||
       liveToneMode === 'casio_thru');
+  const cheaterNeedsCasioMuteTip =
+    cheaterMode &&
+    Boolean(midiState?.isConnected) &&
+    liveToneMode === 'casio_sysex' &&
+    !midiState?.sysexEnabled;
 
   const activeHandPreset =
     handMode === 'both'
@@ -1050,6 +1056,16 @@ export default function StudioView({
       <div className="studio-stage-shell">
         {!showPreStartLessonBrief && !showLiveBigLessonBanner && (
           <div className="wait-prompt-strip" role="status" aria-live="polite">
+            {cheaterMode && (
+              <>
+                <span className="wait-prompt-strip__cheater" data-testid="studio-cheater-hint">
+                  {cheaterNeedsCasioMuteTip
+                    ? 'Tryb CHEATER: aby Casio nie grało błędnego klawisza, włącz SysEx, ustaw Local = Off (MIDI Thru) lub wybierz Głośniki komputera'
+                    : 'Tryb CHEATER aktywny'}
+                </span>
+                <span className="vrule" style={{ height: 14 }} aria-hidden="true" />
+              </>
+            )}
             {waitNotes && waitNotes.length > 0 ? (
               <>
                 <span>Zagraj podświetlone klawisze</span>
@@ -1321,6 +1337,7 @@ export default function StudioView({
           onWaitPromptChange={setWaitNotes}
           onStopRequest={() => setIsPlaying(false)}
           onPausedKeyPress={handlePausedKeyPress}
+          cheaterMode={cheaterMode}
         />
 
         {/* Progressive-Disclosure Studio Tools Popover (1:1 Screen 01) */}

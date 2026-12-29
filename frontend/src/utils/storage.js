@@ -27,6 +27,7 @@ const GLICKO_KEY = 'klawisz_glicko_v1';
 const QUESTS_KEY = 'klawisz_quests_v1';
 const BANDIT_KEY = 'klawisz_bandit_v1';
 const SONG_TONES_KEY = 'klawisz_song_tones_v1';
+const CHEATER_MODE_KEY = 'klawisz_cheater_mode_v1';
 
 const MAX_ATTEMPTS_GLOBAL = 1500;
 const MAX_ATTEMPTS_PER_TIER = 60;
@@ -613,6 +614,26 @@ export function saveSongTones(toneMap) {
       }
     }
     localStorage.setItem(SONG_TONES_KEY, JSON.stringify(clean));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadCheaterMode() {
+  if (typeof localStorage === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(CHEATER_MODE_KEY);
+    if (!raw) return false;
+    return JSON.parse(raw) === true;
+  } catch {
+    return false;
+  }
+}
+
+export function saveCheaterMode(enabled) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(CHEATER_MODE_KEY, JSON.stringify(Boolean(enabled)));
   } catch {
     // ignore quota errors
   }

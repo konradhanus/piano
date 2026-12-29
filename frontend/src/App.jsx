@@ -27,6 +27,7 @@ import {
   getTodayKey,
   loadAttempts,
   loadBanditState,
+  loadCheaterMode,
   loadCustomCategories,
   loadFavorites,
   loadFsrsCards,
@@ -38,6 +39,7 @@ import {
   loadRewards,
   loadSongTones,
   saveBanditState,
+  saveCheaterMode,
   saveCustomCategories,
   saveFavorites,
   saveGlickoState,
@@ -145,6 +147,7 @@ export default function App() {
   const [selectedToneBySong, setSelectedToneBySong] = useState(loadSongTones);
   const selectedToneBySongRef = useRef(selectedToneBySong);
   selectedToneBySongRef.current = selectedToneBySong;
+  const [cheaterMode, setCheaterMode] = useState(loadCheaterMode);
 
   const [activeSong, setActiveSong] = useState(() => {
     const base = CURATED_SONGS.find((s) => s.id === 'oda-do-radosci') || CURATED_SONGS[0];
@@ -316,6 +319,24 @@ export default function App() {
     const tone = resolveToneForSong(activeSong, selectedToneBySongRef.current);
     applyCasioTone(tone, { preview: false });
   }, [activeSong?.baseSongId, activeSong?.id, activeLesson?.id, activeTab]);
+
+  // Keep Casio LK-280 CHEATER hardware intercept synchronized with toggle & MIDI state
+  useEffect(() => {
+    casioMidi.setCheaterIntercept(cheaterMode);
+  }, [
+    cheaterMode,
+    midiState.isConnected,
+    midiState.sysexEnabled,
+    midiState.settings?.liveToneMode,
+  ]);
+
+  const handleToggleCheaterMode = useCallback(() => {
+    setCheaterMode((prev) => {
+      const next = !prev;
+      saveCheaterMode(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => masteryTracker.onChange(setMastery), []);
 
@@ -777,6 +798,26 @@ export default function App() {
               </span>
             </button>
 
+            <span className="vrule" aria-hidden="true" />
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={cheaterMode}
+              data-testid="cheater-mode-toggle"
+              className={`topbar__cheater ${cheaterMode ? 'topbar__cheater--on' : ''}`}
+              onClick={handleToggleCheaterMode}
+              aria-label="Tryb CHEATER — automatyczna korekta błędnych nut"
+              title={
+                cheaterMode
+                  ? 'Tryb CHEATER włączony — błędne klawisze są wyciszane, a w ich miejsce brzmi poprawna nuta (nadal czeka na naciśnięcie)'
+                  : 'Włącz tryb CHEATER — automatyczna korekta błędnych nut'
+              }
+            >
+              <span className="topbar__cheater-dot" aria-hidden="true" />
+              <span className="topbar__cheater-lbl">CHEATER</span>
+            </button>
+
             {/* PERMANENT INVARIANT (.agents/rules/mastery-countdown-invariant.md):
                 Large always-visible 10,000h countdown in the top-right corner — counts ONLY while actively playing. */}
             <button
@@ -856,6 +897,7 @@ export default function App() {
             selectedToneBySong={selectedToneBySong}
             onSelectSongTone={handleSelectSongTone}
             onSelectLiveToneMode={handleSelectLiveToneMode}
+            cheaterMode={cheaterMode}
           />
         )}
 
@@ -977,6 +1019,7 @@ export default function App() {
         activeTone={midiState.activeTone || resolveToneForSong(activeSong, selectedToneBySong)}
         onPreviewTone={(tone) => applyCasioTone(tone, { preview: true })}
         onSelectLiveToneMode={handleSelectLiveToneMode}
+        cheaterMode={cheaterMode}
       />
     </div>
   );

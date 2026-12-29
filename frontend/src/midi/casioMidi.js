@@ -100,6 +100,15 @@ export function buildCasioModelNameIpr() {
 }
 
 export function buildCasioPartIpr(partNum, prmLo, prmHi = 0x00) {
+  if (Array.isArray(prmLo)) {
+    return buildCasioSysexFrame({
+      action: CASIO_SYSEX.ACTION_IPR,
+      category: CASIO_SYSEX.CAT_PATCH,
+      partNum,
+      prmLo: prmLo[0] ?? 0x00,
+      prmHi: prmLo[1] ?? 0x00,
+    });
+  }
   return buildCasioSysexFrame({
     action: CASIO_SYSEX.ACTION_IPR,
     category: CASIO_SYSEX.CAT_PATCH,
@@ -110,6 +119,16 @@ export function buildCasioPartIpr(partNum, prmLo, prmHi = 0x00) {
 }
 
 export function buildCasioPartIps(partNum, prmLo, prmHi = 0x00, data = []) {
+  if (Array.isArray(prmLo)) {
+    return buildCasioSysexFrame({
+      action: CASIO_SYSEX.ACTION_IPS,
+      category: CASIO_SYSEX.CAT_PATCH,
+      partNum,
+      prmLo: prmLo[0] ?? 0x00,
+      prmHi: prmLo[1] ?? 0x00,
+      data: Array.isArray(prmHi) ? prmHi : data,
+    });
+  }
   return buildCasioSysexFrame({
     action: CASIO_SYSEX.ACTION_IPS,
     category: CASIO_SYSEX.CAT_PATCH,
@@ -174,6 +193,10 @@ class CasioMidiController {
     // 'idle' | 'syncing' | 'synced_a01' | 'synced_soft_local' | 'no_sysex' | 'timeout'
     this.casioA01SyncStatus = 'idle';
     this.softLocalActive = false;
+    // CHEATER Mode interception: suppresses raw MIDI Thru and (when SysEx active) mutes Casio A01
+    // so only the corrected target pitch sent via sendCheaterAudioNote() sounds on speakers.
+    this.cheaterIntercept = false;
+    this.cheaterMutedA01 = false;
 
     this.inputs = [];
     this.outputs = [];
@@ -294,6 +317,8 @@ class CasioMidiController {
       casioModelName: this.casioModelName,
       casioA01SyncStatus: this.casioA01SyncStatus,
       softLocalActive: this.softLocalActive,
+      cheaterIntercept: this.cheaterIntercept,
+      cheaterMutedA01: this.cheaterMutedA01,
       settings: { ...this.settings },
     };
   }
@@ -421,6 +446,7 @@ class CasioMidiController {
       this.activeOutput = nextOut;
       if (!this.activeOutput) {
         this.softLocalActive = false;
+        this.cheaterMutedA01 = false;
         this.casioA01SyncStatus = 'idle';
       } else {
         this._applyOutputChannelLevels();
@@ -646,26 +672,105 @@ class CasioMidiController {
   }
 
   /**
-   * Restore Casio LK-280 Part A01 (`Part Enable = 1`) whenever Soft-Local fallback was engaged.
+   * Enable or disable CHEATER Mode interception:
+   *  - Suppresses direct raw MIDI Thru forwarding in `_handleMidiMessage` so wrong pitches never echo.
+   *  - When Casio LK-280 SysEx is active in `casio_sysex` mode, mutes Part A01 (`Part Enable = 0`)
+   *    so Casio's own physical keys stay silent while corrected target notes play via `sendCheaterAudioNote`.
+   *  - Restores `Part Enable = 1` cleanly when turned off (unless `softLocalActive` still requires mute).
+   */
+  setCheaterIntercept(enabled) {
+    const next = Boolean(enabled);
+    this.cheaterIntercept = next;
+
+    if (next) {
+      if (this.activeOutput && this.sysexEnabled && this.settings.liveToneMode === 'casio_sysex') {
+        if (!this.cheaterMutedA01) {
+          try {
+            this.activeOutput.send(buildCasioPartIps(CASIO_SYSEX.PART_A01, 0x68, 0x00, [0]));
+            this.cheaterMutedA01 = true;
+          } catch {
+            // ignore disconnect mid-send
+          }
+        }
+        this._ensureAudioChannel({ force: true });
+      }
+    } else if (this.cheaterMutedA01) {
+      this.cheaterMutedA01 = false;
+      if (!this.softLocalActive && this.activeOutput && this.sysexEnabled) {
+        try {
+          this.activeOutput.send(buildCasioPartIps(CASIO_SYSEX.PART_A01, 0x68, 0x00, [1]));
+        } catch {
+          // ignore disconnect mid-send
+        }
+      }
+    }
+
+    this._emitState();
+    return this.cheaterIntercept;
+  }
+
+  /**
+   * True when CHEATER Mode corrected notes should be routed directly to Casio LK-280's speakers (`B01`).
+   */
+  shouldRouteCheaterToCasio() {
+    return Boolean(
+      this.activeOutput &&
+        this.settings.liveToneMode !== 'browser_synth' &&
+        (this.cheaterMutedA01 ||
+          this.softLocalActive ||
+          this.settings.liveToneMode === 'casio_thru' ||
+          this.settings.midiThruEnabled ||
+          this.settings.sendAudioToCasio)
+    );
+  }
+
+  /**
+   * Play/release a CHEATER-corrected target note on Casio LK-280 `B01` using `source='thru'`
+   * so rapid repeats are never echo-blocked. Returns false when caller should use browser synth.
+   */
+  sendCheaterAudioNote(pitch, velocity = 86, on = true) {
+    if (!this.shouldRouteCheaterToCasio()) return false;
+    const p = Math.max(0, Math.min(127, Math.round(pitch)));
+    const ch = this._audioChannel0();
+    const prevTimer = this.audioNoteTimers.get(p);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      this.audioNoteTimers.delete(p);
+    }
+    if (on) {
+      if (!this._ensureAudioChannel({ force: true })) return false;
+      const vel = Math.max(1, Math.min(127, Math.round(velocity || 86)));
+      this._sendRaw([0x90 | ch, p, vel], 0, 'thru');
+      this.activeAudioPitches.add(p);
+    } else {
+      this.activeAudioPitches.delete(p);
+      this._sendRaw([0x80 | ch, p, 0], 0, 'thru');
+    }
+    return true;
+  }
+
+  /**
+   * Restore Casio LK-280 Part A01 (`Part Enable = 1`) whenever Soft-Local or CHEATER A01 mute was engaged.
    * Called automatically on page unload, port disconnect, output change, or leaving `casio_sysex` mode.
    */
   restoreCasioA01Local({ emit = true } = {}) {
-    const wasActive = this.softLocalActive;
+    const wasMuted = this.softLocalActive || this.cheaterMutedA01;
     this.softLocalActive = false;
-    if (wasActive && this.activeOutput && this.sysexEnabled) {
+    this.cheaterMutedA01 = false;
+    if (wasMuted && this.activeOutput && this.sysexEnabled) {
       try {
         this.activeOutput.send(buildCasioPartIps(CASIO_SYSEX.PART_A01, 0x68, 0x00, [1]));
       } catch {
         // ignore disconnect mid-send
       }
     }
-    if (wasActive && emit) {
+    if (wasMuted && emit) {
       if (this.casioA01SyncStatus === 'synced_soft_local') {
         this.casioA01SyncStatus = 'idle';
       }
       this._emitState();
     }
-    return wasActive;
+    return wasMuted;
   }
 
   /**
@@ -760,10 +865,22 @@ class CasioMidiController {
       a01Reply[1] === toneBytes[1];
 
     if (matched) {
-      if (this.softLocalActive) {
-        this.restoreCasioA01Local({ emit: false });
+      if (this.cheaterIntercept) {
+        // Keep A01 muted while CHEATER Mode is active so physical wrong keys stay silent
+        try {
+          this.activeOutput.send(buildCasioPartIps(CASIO_SYSEX.PART_A01, 0x68, 0x00, [0]));
+          this.cheaterMutedA01 = true;
+          this._ensureAudioChannel({ force: true });
+        } catch {
+          // ignore disconnect mid-send
+        }
+        this.softLocalActive = false;
+      } else {
+        if (this.softLocalActive) {
+          this.restoreCasioA01Local({ emit: false });
+        }
+        this.softLocalActive = false;
       }
-      this.softLocalActive = false;
       this.casioA01SyncStatus = 'synced_a01';
       this._emitState();
       return;
@@ -835,8 +952,8 @@ class CasioMidiController {
     return this.activeTone;
   }
 
-  _ensureAudioChannel() {
-    if (!this.activeOutput || (!this.settings.sendAudioToCasio && !this._isThruActive())) return false;
+  _ensureAudioChannel({ force = false } = {}) {
+    if (!this.activeOutput || (!force && !this.settings.sendAudioToCasio && !this._isThruActive())) return false;
     if (this.audioChannelReady) return true;
     const ch = this._audioChannel0();
     try {
@@ -885,6 +1002,11 @@ class CasioMidiController {
       } else if (this.activeTone) {
         // Still apply selected Casio tone on Channel 1 on port connect/reconnect
         this._sendToneProgram(this._audioChannel0(), this.activeTone);
+      }
+      if (this.cheaterIntercept && this.sysexEnabled && this.settings.liveToneMode === 'casio_sysex') {
+        this.activeOutput.send(buildCasioPartIps(CASIO_SYSEX.PART_A01, 0x68, 0x00, [0]));
+        this.cheaterMutedA01 = true;
+        this._ensureAudioChannel({ force: true });
       }
       if (this.activeTone && this.settings.liveToneMode === 'casio_sysex') {
         if (!this.sysexEnabled) {
@@ -983,11 +1105,18 @@ class CasioMidiController {
       return;
     }
 
-    const canThru = Boolean(this._isThruActive() && this.activeOutput && ch0 === 0);
+    // In CHEATER Mode, suppress direct raw MIDI Thru note forwarding so wrong physical pitches
+    // never sound on Casio B01 — FallingNotesStage remaps and sends only the right target note.
+    const canThruNotes = Boolean(this._isThruActive() && !this.cheaterIntercept && this.activeOutput && ch0 === 0);
+    const canThruSustain = Boolean(
+      this.activeOutput &&
+        ch0 === 0 &&
+        (this._isThruActive() || (this.cheaterIntercept && this.shouldRouteCheaterToCasio()))
+    );
 
     if (status === 0x90 && d2 > 0) {
       this.pressedKeys.add(d1);
-      if (canThru && this._ensureAudioChannel()) {
+      if (canThruNotes && this._ensureAudioChannel()) {
         const audioCh = this._audioChannel0();
         this._sendRaw([0x90 | audioCh, d1, d2], 0, 'thru');
         this.activeAudioPitches.add(d1);
@@ -996,7 +1125,7 @@ class CasioMidiController {
       this.noteListeners.forEach((fn) => fn({ type: 'noteon', pitch: d1, velocity: d2, source: 'midi' }));
     } else if (status === 0x80 || (status === 0x90 && d2 === 0)) {
       this.pressedKeys.delete(d1);
-      if (canThru) {
+      if (canThruNotes) {
         const audioCh = this._audioChannel0();
         this._sendRaw([0x80 | audioCh, d1, 0], 0, 'thru');
         this.activeAudioPitches.delete(d1);
@@ -1010,7 +1139,7 @@ class CasioMidiController {
       }
       this.noteListeners.forEach((fn) => fn({ type: 'noteoff', pitch: d1, velocity: 0, source: 'midi' }));
     } else if (status === 0xb0 && d1 === 64) {
-      if (canThru) {
+      if (canThruSustain) {
         const audioCh = this._audioChannel0();
         this._sendRaw([0xb0 | audioCh, 64, d2], 0, 'thru');
       }
