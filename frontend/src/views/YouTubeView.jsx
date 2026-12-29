@@ -1,11 +1,32 @@
 /**
  * Screen 04: Zero-Purple Calm YouTube, Audio & Local MIDI Importer nested under Repertuar IA
  * (1:1 Piano Studio Atelier v2).
+ *
+ * Works seamlessly BOTH locally (with Python Basic Pitch + yt-dlp backend via start.bat)
+ * AND directly on GitHub Pages (https://konradhanus.github.io/piano/):
+ *  - .mid / .midi / .rmi files: 100% in-browser parsing (RIFF, SMPTE, SysEx-safe),
+ *    2-hand split, fingerings 1–5, Easy/Medium/Full presets & Casio Ch3/Ch4 .mid export.
+ *  - .mp3 / .wav / .m4a / .ogg / .flac files: uses Basic Pitch ONNX if local server is connected,
+ *    otherwise automatically transcribes 100% client-side in the browser!
+ *  - YouTube URL & Search: auto-bridges from GitHub Pages to local `start.bat` (127.0.0.1:8765)
+ *    or custom backend URL with clear Polish status messages (zero HTML-as-JSON crashes).
  */
 
 import React, { useState, useEffect, useRef } from 'react';
 import { formatTime } from '../utils/musicTheory.js';
-import { parseMidiArrayBuffer } from '../midi/midiParser.js';
+import { parseMidiArrayBuffer, rearrangeLocalSong } from '../midi/midiParser.js';
+import { transcribeAudioFileInBrowser } from '../midi/audioTranscriber.js';
+import { downloadSongAsCasioMidi } from '../midi/midiWriter.js';
+import {
+  DEFAULT_LOCAL_BACKEND_URL,
+  buildApiUrl,
+  loadSavedBackendUrl,
+  parseApiJson,
+  saveBackendUrl,
+} from '../utils/apiClient.js';
+
+const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.m4a', '.flac', '.webm', '.aac', '.opus'];
+const MIDI_EXTENSIONS = ['.mid', '.midi', '.rmi'];
 
 export default function YouTubeView({
   backendHealth,
@@ -13,6 +34,7 @@ export default function YouTubeView({
   localMidis = [],
   onSongCreated,
   onAddLocalMidi,
+  onUpdateLocalMidi,
   onPlaySong,
   onDeleteSong,
   onRefreshLibrary,
@@ -32,9 +54,19 @@ export default function YouTubeView({
   const [job, setJob] = useState(null);
   const [formError, setFormError] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+
+  const [checkingServer, setCheckingServer] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [serverUrlInput, setServerUrlInput] = useState(
+    () => loadSavedBackendUrl() || DEFAULT_LOCAL_BACKEND_URL
+  );
 
   const pollRef = useRef(null);
   const fileRef = useRef(null);
+
+  const backendReady = Boolean(backendHealth?.ok);
+  const apiBase = backendReady ? backendHealth?.baseUrl || '' : '';
 
   useEffect(() => {
     return () => {
@@ -42,13 +74,31 @@ export default function YouTubeView({
     };
   }, []);
 
-  const startPollingJob = (jobId) => {
+  const handleReconnectServer = async (explicitUrl = null) => {
+    setCheckingServer(true);
+    setFormError('');
+    setSearchError('');
+    try {
+      const target = explicitUrl !== null ? saveBackendUrl(explicitUrl) : null;
+      const health = await onRefreshLibrary?.(target);
+      if (health?.ok) {
+        setShowServerConfig(false);
+      } else if (explicitUrl !== null) {
+        setFormError(
+          `Nie udało się połączyć z serwerem (${target || DEFAULT_LOCAL_BACKEND_URL}). Upewnij się, że okno start.bat jest uruchomione.`
+        );
+      }
+    } finally {
+      setCheckingServer(false);
+    }
+  };
+
+  const startPollingJob = (jobId, base) => {
     if (pollRef.current) clearInterval(pollRef.current);
     const poll = async () => {
       try {
-        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
-        if (!res.ok) throw new Error('Utracono połączenie z zadaniem konwersji.');
-        const data = await res.json();
+        const res = await fetch(buildApiUrl(base, `/api/jobs/${encodeURIComponent(jobId)}`));
+        const data = await parseApiJson(res, 'Utracono połączenie z zadaniem konwersji.');
         setJob(data);
         if (data.status === 'done') {
           clearInterval(pollRef.current);
@@ -88,11 +138,28 @@ export default function YouTubeView({
       return;
     }
 
+    // Re-check local server once automatically if currently offline (e.g. user just launched start.bat)
+    let activeBase = apiBase;
+    if (!backendReady) {
+      setUploading(true);
+      setJob({ status: 'queued', progress: 8, message: 'Łączenie z lokalnym serwerem konwersji YouTube…' });
+      const fresh = await onRefreshLibrary?.();
+      if (!fresh?.ok) {
+        setUploading(false);
+        setJob(null);
+        setFormError(
+          'Konwersja bezpośrednio z linku YouTube wymaga uruchomionego lokalnego serwera (kliknij start.bat w folderze projektu i spróbuj ponownie). Pliki .mid oraz audio .mp3/.wav/.m4a/.flac możesz konwertować od razu poniżej bez serwera!'
+        );
+        return;
+      }
+      activeBase = fresh.baseUrl || '';
+    }
+
     setUploading(true);
     setJob({ status: 'queued', progress: 12, message: 'Transkrypcja polifoniczna Basic Pitch ONNX — krok 1 z 4' });
 
     try {
-      const res = await fetch('/api/transcribe/youtube', {
+      const res = await fetch(buildApiUrl(activeBase, '/api/transcribe/youtube'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -103,9 +170,8 @@ export default function YouTubeView({
           fit_61_keys: fit61Keys,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Nie udało się rozpocząć konwersji YouTube.');
-      startPollingJob(data.jobId);
+      const data = await parseApiJson(res, 'Nie udało się rozpocząć konwersji YouTube.');
+      startPollingJob(data.jobId, activeBase);
     } catch (err) {
       setUploading(false);
       setJob(null);
@@ -117,38 +183,92 @@ export default function YouTubeView({
     if (!file) return;
     setFormError('');
     const lower = file.name.toLowerCase();
-    // Local .mid / .midi files are parsed 100% client-side without requiring the Python server!
-    if (lower.endsWith('.mid') || lower.endsWith('.midi')) {
+
+    // 1. Local .mid / .midi / .rmi files: 100% client-side, instant, works everywhere
+    if (MIDI_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
       try {
+        setUploading(true);
+        setJob({ status: 'running', progress: 45, message: `Wczytywanie pliku MIDI ${file.name}…` });
         const buf = await file.arrayBuffer();
-        const parsed = parseMidiArrayBuffer(buf, file.name, { fitTo61: fit61Keys });
+        const parsed = parseMidiArrayBuffer(buf, file.name, {
+          fitTo61: fit61Keys,
+          difficulty,
+        });
+        setJob({
+          status: 'done',
+          progress: 100,
+          message: `Gotowe! Wczytano ${parsed.notes.length} nut (${parsed.bpm} BPM).`,
+          song: parsed,
+        });
         onAddLocalMidi?.(parsed);
         onPlaySong?.(parsed);
       } catch (err) {
+        setJob(null);
         setFormError(err?.message || 'Nie udało się wczytać pliku MIDI.');
+      } finally {
+        setUploading(false);
       }
       return;
     }
 
-    // Audio files go to the local Basic Pitch ONNX backend
-    setUploading(true);
-    setJob({ status: 'queued', progress: 15, message: `Przesyłanie pliku ${file.name}…` });
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('difficulty', difficulty);
-    fd.append('start_sec', String(Math.max(0, Number(startSec) || 0)));
-    fd.append('end_sec', endSec.trim());
-    fd.append('fit_61_keys', String(fit61Keys));
+    if (!AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+      setFormError('Nieobsługiwany format pliku. Wybierz plik MIDI (.mid, .midi) lub audio (.mp3, .wav, .m4a, .ogg, .flac).');
+      return;
+    }
 
+    const parsedStart = Math.max(0, Number(startSec) || 0);
+    const parsedEnd = endSec.trim() ? Number(endSec) : null;
+    if (parsedEnd !== null && parsedEnd <= parsedStart + 2) {
+      setFormError('Koniec fragmentu musi być co najmniej 3 sekundy późniejszy niż początek.');
+      return;
+    }
+
+    // 2. Audio files: use local Basic Pitch ONNX backend if connected, otherwise transcribe 100% in browser!
+    if (backendReady) {
+      setUploading(true);
+      setJob({ status: 'queued', progress: 15, message: `Przesyłanie pliku ${file.name} do Basic Pitch ONNX…` });
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('difficulty', difficulty);
+      fd.append('start_sec', String(parsedStart));
+      fd.append('end_sec', endSec.trim());
+      fd.append('fit_61_keys', String(fit61Keys));
+
+      try {
+        const res = await fetch(buildApiUrl(apiBase, '/api/transcribe/upload'), { method: 'POST', body: fd });
+        const data = await parseApiJson(res, 'Nie udało się przesłać pliku audio.');
+        startPollingJob(data.jobId, apiBase);
+        return;
+      } catch {
+        // Fall through cleanly to client-side browser transcription!
+      }
+    }
+
+    // 100% in-browser audio-to-piano conversion (works directly on GitHub Pages with zero server!)
+    setUploading(true);
+    setJob({ status: 'running', progress: 10, message: `Dekodowanie pliku audio ${file.name} w przeglądarce…` });
     try {
-      const res = await fetch('/api/transcribe/upload', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Nie udało się przesłać pliku audio.');
-      startPollingJob(data.jobId);
+      const song = await transcribeAudioFileInBrowser(file, {
+        difficulty,
+        fit61: fit61Keys,
+        startSec: parsedStart,
+        endSec: parsedEnd,
+        onProgress: (frac, message) => {
+          setJob({ status: 'running', progress: Math.round(frac * 100), message });
+        },
+      });
+      setJob({
+        status: 'done',
+        progress: 100,
+        message: `Gotowe! Rozpoznano ${song.notes.length} nut (${song.bpm} BPM) — gotowe do gry!`,
+        song,
+      });
+      onAddLocalMidi?.(song);
     } catch (err) {
-      setUploading(false);
       setJob(null);
-      setFormError(err.message || 'Konwersja plików audio wymaga lokalnego serwera Python (port 8765).');
+      setFormError(err?.message || 'Nie udało się przekonwertować pliku audio w przeglądarce.');
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -159,10 +279,23 @@ export default function YouTubeView({
     setSearching(true);
     setSearchError('');
     try {
-      const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}&limit=5`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Błąd wyszukiwania na YouTube.');
+      let activeBase = apiBase;
+      if (!backendReady) {
+        const fresh = await onRefreshLibrary?.();
+        if (!fresh?.ok) {
+          setSearchError(
+            'Wyszukiwanie na YouTube wymaga uruchomionego lokalnego serwera (plik start.bat w repozytorium). Po uruchomieniu kliknij „Sprawdź serwer” po prawej.'
+          );
+          return;
+        }
+        activeBase = fresh.baseUrl || '';
+      }
+      const res = await fetch(buildApiUrl(activeBase, `/api/youtube/search?q=${encodeURIComponent(q)}&limit=5`));
+      const data = await parseApiJson(res, 'Błąd wyszukiwania na YouTube.');
       setSearchResults(data.results || []);
+      if (!data.results?.length) {
+        setSearchError('Nie znaleziono nagrań dla podanej frazy.');
+      }
     } catch (err) {
       setSearchError(err.message || 'Wyszukiwanie wymaga uruchomionego serwera lokalnego (port 8765).');
     } finally {
@@ -172,24 +305,27 @@ export default function YouTubeView({
 
   const handleQuickRearrangeAndPlay = async (song, nextPreset) => {
     if (song.source === 'midi') {
-      onPlaySong?.(song);
+      const updated = rearrangeLocalSong(song, nextPreset);
+      onUpdateLocalMidi?.(updated);
+      onPlaySong?.(updated);
       return;
     }
     try {
       const res = await fetch(
-        `/api/library/${encodeURIComponent(song.id)}?difficulty=${encodeURIComponent(nextPreset)}&fit_61=${song.fit61 !== false}`
+        buildApiUrl(
+          apiBase,
+          `/api/library/${encodeURIComponent(song.id)}?difficulty=${encodeURIComponent(nextPreset)}&fit_61=${song.fit61 !== false}`
+        )
       );
-      if (res.ok) {
-        onPlaySong?.(await res.json());
-        return;
-      }
+      const updated = await parseApiJson(res, 'Nie udało się przeliczyć aranżacji.');
+      onPlaySong?.(updated);
+      return;
     } catch {
-      // fall back
+      // fall back to local rearrangement
     }
-    onPlaySong?.(song);
+    onPlaySong?.(rearrangeLocalSong(song, nextPreset));
   };
 
-  const backendReady = Boolean(backendHealth?.ok);
   const savedAll = [...customSongs, ...localMidis];
   const jobPct = job ? Math.max(0, Math.min(100, Math.round(job.progress || 0))) : 0;
   const activeStep = jobPct >= 88 ? 4 : jobPct >= 50 ? 3 : jobPct >= 25 ? 2 : job ? 1 : 0;
@@ -210,10 +346,64 @@ export default function YouTubeView({
       <div className="import-grid">
         {/* Left Form Column */}
         <div className="import-left">
+          {/* Local Audio or MIDI File Row (Prominent & Drag-and-Drop enabled — works 100% on GitHub Pages!) */}
+          <div
+            className="local-drop-row"
+            style={
+              dragActive
+                ? {
+                    borderColor: 'var(--at-brass)',
+                    background: 'color-mix(in oklab, var(--at-brass) 10%, transparent)',
+                  }
+                : undefined
+            }
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              const f = e.dataTransfer?.files?.[0];
+              if (f) handleLocalDiskFile(f);
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--at-ivory)' }}>
+                Wczytaj plik MIDI lub audio (działa od razu w przeglądarce!)
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--at-felt)', marginTop: 2 }}>
+                Przeciągnij i upuść tutaj albo wybierz z dysku: .mid, .midi, .mp3, .wav, .m4a, .ogg, .flac (do 60 MB).
+              </div>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".mid,.midi,.rmi,.mp3,.wav,.ogg,.m4a,.flac,.webm,.aac,.opus"
+              className="visually-hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleLocalDiskFile(f);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={uploading}
+              onClick={() => fileRef.current?.click()}
+            >
+              {uploading ? 'Konwertowanie…' : 'Wybierz plik z dysku'}
+            </button>
+          </div>
+
+          <hr className="hrule" />
+
           <form onSubmit={handleConvertYouTube} className="import-left" noValidate>
             <div className="field-group">
               <label className="field-label" htmlFor="yt-url-input">
-                Adres nagrania z YouTube
+                Adres nagrania z YouTube {!backendReady ? '(wymaga lokalnego start.bat)' : ''}
               </label>
               <div className="field-row">
                 <input
@@ -229,7 +419,7 @@ export default function YouTubeView({
                 />
                 <button
                   type="submit"
-                  className="btn btn--primary"
+                  className={`btn ${backendReady ? 'btn--primary' : ''}`}
                   style={{ height: 42, padding: '0 20px' }}
                   disabled={uploading}
                 >
@@ -238,7 +428,9 @@ export default function YouTubeView({
               </div>
               <span className={`field-help ${formError ? 'field-help--error' : ''}`}>
                 {formError ||
-                  'Lokalny silnik Basic Pitch ONNX rozpozna nuty i rozdzieli ręce na kanały 3 i 4 klawiatury Casio LK-280.'}
+                  (backendReady
+                    ? 'Połączono z lokalnym silnikiem Basic Pitch ONNX — linki YouTube i pliki audio zostaną rozpoznane na 2 ręce (Casio Ch 3/4).'
+                    : 'Na GitHub Pages pliki .mid oraz .mp3/.wav/.m4a/.flac działają bez serwera. Dla linków YouTube uruchom lokalnie start.bat (port 8765).')}
               </span>
             </div>
 
@@ -315,7 +507,9 @@ export default function YouTubeView({
               <span>
                 {job
                   ? job.message
-                  : 'Potok transkrypcji polifonicznej Basic Pitch ONNX — gotowy do pracy'}
+                  : backendReady
+                  ? 'Potok transkrypcji polifonicznej Basic Pitch ONNX — gotowy do pracy'
+                  : 'Przeglądarkowy konwerter MIDI i audio (MP3/WAV/M4A/FLAC) — gotowy do pracy'}
               </span>
               <span className="mono" style={{ fontSize: 14, fontWeight: 700, color: 'var(--at-brass)' }}>
                 {job ? `${jobPct}%` : 'Gotowy'}
@@ -329,8 +523,8 @@ export default function YouTubeView({
             </div>
             <div className="job-steps">
               {[
-                [1, '1. Pobieranie audio'],
-                [2, '2. Konwersja WAV'],
+                [1, '1. Wczytanie źródła'],
+                [2, '2. Dekodowanie audio/MIDI'],
                 [3, '3. Rozpoznawanie nut'],
                 [4, '4. Aranżacja na 2 ręce'],
               ].map(([idx, lbl]) => (
@@ -350,44 +544,19 @@ export default function YouTubeView({
               ))}
             </div>
             {job?.status === 'done' && job.song && (
-              <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
-                <button type="button" className="btn btn--sm" onClick={() => onPlaySong?.(job.song)}>
+              <div style={{ display: 'flex', gap: 12, marginTop: 4, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn--primary btn--sm" onClick={() => onPlaySong?.(job.song)}>
                   Zagraj w Studio
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => downloadSongAsCasioMidi(job.song)}
+                >
+                  Pobierz .mid (Casio Ch 3/4)
                 </button>
               </div>
             )}
-          </div>
-
-          <hr className="hrule" />
-
-          {/* Local Audio or MIDI File Row */}
-          <div className="local-drop-row">
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--at-ivory)' }}>
-                Masz własny plik audio lub MIDI na dysku?
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--at-felt)', marginTop: 2 }}>
-                Obsługiwane formaty: .mid, .midi, .mp3, .wav, .flac, .m4a (do 60 MB).
-              </div>
-            </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".mid,.midi,.mp3,.wav,.ogg,.m4a,.flac,.webm,.aac,.opus"
-              className="visually-hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleLocalDiskFile(f);
-                e.target.value = '';
-              }}
-            />
-            <button
-              type="button"
-              className="btn"
-              onClick={() => fileRef.current?.click()}
-            >
-              Wybierz plik z dysku
-            </button>
           </div>
 
           <hr className="hrule" />
@@ -455,7 +624,9 @@ export default function YouTubeView({
           {savedAll.length === 0 ? (
             <>
               <div style={{ fontSize: 13, color: 'var(--at-felt)', lineHeight: 1.5 }}>
-                Wklej link z YouTube albo wczytaj plik .mid z dysku po lewej stronie. Przygotowane utwory pojawią się tutaj gotowe do gry na 61 klawiszach Casio LK-280.
+                Wrzuć plik .mid albo .mp3/.wav/.m4a po lewej stronie (działa w 100% w przeglądarce) lub wklej link z
+                YouTube przy uruchomionym start.bat. Przygotowane utwory pojawią się tutaj gotowe do gry na 61
+                klawiszach Casio LK-280.
               </div>
               <hr className="hrule" />
             </>
@@ -482,39 +653,47 @@ export default function YouTubeView({
                     </button>
                   </div>
                   <div className="saved-song__bot">
-                    {isBackend ? (
-                      <div className="preset-links">
-                        <span>Aranżacja:</span>
-                        {[
-                          ['easy', 'Łatwy'],
-                          ['medium', 'Średni'],
-                          ['full', 'Pełny'],
-                        ].map(([preset, lbl], idx) => (
-                          <React.Fragment key={preset}>
-                            {idx > 0 && <span>/</span>}
-                            <button
-                              type="button"
-                              className={`preset-link ${s.arrangementPreset === preset ? 'preset-link--on' : ''}`}
-                              onClick={() => handleQuickRearrangeAndPlay(s, preset)}
-                            >
-                              {lbl}
-                            </button>
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    ) : (
-                      <span>Plik lokalny MIDI</span>
-                    )}
+                    <div className="preset-links">
+                      <span>Aranżacja:</span>
+                      {[
+                        ['easy', 'Łatwy'],
+                        ['medium', 'Średni'],
+                        ['full', 'Pełny'],
+                      ].map(([preset, lbl], idx) => (
+                        <React.Fragment key={preset}>
+                          {idx > 0 && <span>/</span>}
+                          <button
+                            type="button"
+                            className={`preset-link ${(s.arrangementPreset || 'medium') === preset ? 'preset-link--on' : ''}`}
+                            onClick={() => handleQuickRearrangeAndPlay(s, preset)}
+                          >
+                            {lbl}
+                          </button>
+                        </React.Fragment>
+                      ))}
+                    </div>
 
                     <div style={{ display: 'inline-flex', gap: 12, alignItems: 'center' }}>
-                      {isBackend && (
+                      {isBackend ? (
                         <a
-                          href={`/api/library/${encodeURIComponent(s.id)}/midi?difficulty=${encodeURIComponent(s.arrangementPreset || 'medium')}`}
+                          href={buildApiUrl(
+                            apiBase,
+                            `/api/library/${encodeURIComponent(s.id)}/midi?difficulty=${encodeURIComponent(s.arrangementPreset || 'medium')}`
+                          )}
                           download
                           style={{ fontSize: 12, fontWeight: 600, color: 'var(--at-brass)' }}
                         >
                           Pobierz .mid
                         </a>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          style={{ padding: 0, fontSize: 12, fontWeight: 600, color: 'var(--at-brass)' }}
+                          onClick={() => downloadSongAsCasioMidi(s)}
+                        >
+                          Pobierz .mid
+                        </button>
                       )}
                       <button
                         type="button"
@@ -531,14 +710,55 @@ export default function YouTubeView({
             })
           )}
 
-          <div className="backend-health-line">
+          <div className="backend-health-line" style={{ flexWrap: 'wrap', gap: 8 }}>
             <span className={`status-dot ${backendReady ? 'status-dot--sage' : ''}`} aria-hidden="true" />
-            <span>
+            <span style={{ flex: '1 1 200px' }}>
               {backendReady
-                ? 'Lokalny serwer Python (port 8765): Basic Pitch, yt-dlp i ffmpeg gotowe.'
-                : 'Tryb przeglądarkowy: pliki .mid działają lokalnie. Dla YouTube uruchom start.bat (port 8765).'}
+                ? `Serwer YouTube AI (${apiBase || 'localhost:8765'}): Basic Pitch, yt-dlp i ffmpeg gotowe.`
+                : 'Tryb przeglądarkowy: pliki .mid oraz .mp3/.wav/.m4a/.flac działają bez serwera. Dla linków YouTube uruchom start.bat.'}
             </span>
+            <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn--sm"
+                disabled={checkingServer}
+                onClick={() => handleReconnectServer(null)}
+              >
+                {checkingServer ? 'Sprawdzam…' : 'Sprawdź serwer'}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                style={{ padding: '4px 6px', fontSize: 12 }}
+                onClick={() => setShowServerConfig((v) => !v)}
+              >
+                Adres
+              </button>
+            </div>
           </div>
+
+          {showServerConfig && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleReconnectServer(serverUrlInput);
+              }}
+              className="field-row"
+              style={{ marginTop: 6 }}
+            >
+              <input
+                type="url"
+                className="input"
+                aria-label="Adres serwera konwersji YouTube"
+                placeholder="http://127.0.0.1:8765"
+                value={serverUrlInput}
+                onChange={(e) => setServerUrlInput(e.target.value)}
+              />
+              <button type="submit" className="btn btn--sm" disabled={checkingServer}>
+                Połącz
+              </button>
+            </form>
+          )}
         </aside>
       </div>
     </>

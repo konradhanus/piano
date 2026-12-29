@@ -813,9 +813,10 @@ export default function StudioView({
   const totalAttempted = stats.hits + stats.missed + stats.wrong;
   const liveAccuracy = totalAttempted > 0 ? Math.round((stats.hits / totalAttempted) * 100) : 100;
   const progressPct = duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
-  const isBackendCustomSong = song?.source === 'youtube' || song?.source === 'upload';
+  const isBackendCustomSong =
+    song?.source === 'youtube' || song?.source === 'upload' || song?.source === 'midi';
   const isCuratedTieredSong = Boolean(
-    song && !activeLesson && !isBackendCustomSong && song.source !== 'midi' && onChangeSongTier
+    song && !activeLesson && !isBackendCustomSong && onChangeSongTier
   );
   const currentTier = clampTier(song?.tier ?? song?.difficulty ?? 2);
   const currentTierMeta = getTierMeta(currentTier);

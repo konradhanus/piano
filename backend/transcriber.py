@@ -216,7 +216,7 @@ def download_youtube_audio(
         *cmd_base,
         "--no-playlist",
         "-f",
-        "bestaudio/best",
+        "bestaudio[ext=m4a]/bestaudio/best",
         "--no-warnings",
         "--ffmpeg-location",
         str(Path(ffmpeg).parent),

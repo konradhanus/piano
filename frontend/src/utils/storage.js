@@ -506,10 +506,35 @@ export function loadLocalMidis() {
 }
 
 export function saveLocalMidis(list) {
-  try {
-    localStorage.setItem(LOCAL_MIDI_KEY, JSON.stringify(list.slice(0, 15)));
-  } catch {
-    // ignore
+  if (typeof localStorage === 'undefined') return;
+  const trimmed = (list || []).slice(0, 15);
+  // Gracefully shed oldest songs (or rawNotes on older songs) if localStorage quota is tight
+  for (let count = trimmed.length; count >= 1; count--) {
+    const candidate = trimmed.slice(0, count);
+    try {
+      localStorage.setItem(LOCAL_MIDI_KEY, JSON.stringify(candidate));
+      return;
+    } catch {
+      // Retry without rawNotes on older entries before dropping them
+      if (count > 1) {
+        const compact = candidate.map((s, idx) => (idx === 0 ? s : { ...s, rawNotes: undefined }));
+        try {
+          localStorage.setItem(LOCAL_MIDI_KEY, JSON.stringify(compact));
+          return;
+        } catch {
+          // continue trimming oldest
+        }
+      }
+    }
+  }
+  // Last-resort: save newest song without rawNotes
+  if (trimmed.length > 0) {
+    try {
+      const first = { ...trimmed[0], rawNotes: undefined };
+      localStorage.setItem(LOCAL_MIDI_KEY, JSON.stringify([first]));
+    } catch {
+      // ignore
+    }
   }
 }
 

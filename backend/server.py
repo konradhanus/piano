@@ -54,10 +54,25 @@ app = FastAPI(title="Piano Studio — Casio LK-280 & YouTube-to-Piano API", vers
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _private_network_access_middleware(request, call_next):
+    """Allow HTTPS pages (e.g. konradhanus.github.io/piano) to talk to local 127.0.0.1:8765."""
+    if request.method == "OPTIONS":
+        resp = Response(status_code=204)
+        resp.headers["Access-Control-Allow-Origin"] = request.headers.get("origin", "*")
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+        resp.headers["Access-Control-Allow-Headers"] = request.headers.get("access-control-request-headers", "*")
+        resp.headers["Access-Control-Allow-Private-Network"] = "true"
+        return resp
+    resp = await call_next(request)
+    resp.headers["Access-Control-Allow-Private-Network"] = "true"
+    return resp
 
 _EXECUTOR = ThreadPoolExecutor(max_workers=2)
 _JOBS_LOCK = threading.Lock()

@@ -15,6 +15,8 @@ import { ALL_LESSONS } from './data/course.js';
 import { computePianistProfile, recommendTierForSong } from './retention/skillAnalytics.js';
 import { casioMidi } from './midi/casioMidi.js';
 import { pianoSynth } from './audio/pianoSynth.js';
+import { rearrangeLocalSong } from './midi/midiParser.js';
+import { buildApiUrl, parseApiJson, probeBackendHealth } from './utils/apiClient.js';
 import {
   formatMasteryCountdown,
   masteryTracker,
@@ -314,34 +316,19 @@ export default function App() {
     return unsub;
   }, []);
 
-  const refreshBackendLibrary = useCallback(async () => {
-    const isStaticHost =
-      typeof window !== 'undefined' &&
-      (/\.github\.io$/i.test(window.location.hostname) || window.location.protocol === 'file:');
-    if (isStaticHost) {
-      setBackendHealth({ ok: false, staticMode: true });
-      return;
-    }
+  const refreshBackendLibrary = useCallback(async (explicitBaseUrl = null) => {
+    const health = await probeBackendHealth(explicitBaseUrl);
+    setBackendHealth(health);
+    if (!health.ok) return health;
 
     try {
-      const [hRes, lRes] = await Promise.all([
-        fetch('/api/health').catch(() => null),
-        fetch('/api/library').catch(() => null),
-      ]);
-      const hType = hRes?.headers?.get('content-type') || '';
-      if (hRes && hRes.ok && hType.includes('application/json')) {
-        setBackendHealth(await hRes.json());
-      } else {
-        setBackendHealth({ ok: false });
-      }
-      const lType = lRes?.headers?.get('content-type') || '';
-      if (lRes && lRes.ok && lType.includes('application/json')) {
-        const data = await lRes.json();
-        setCustomSongs(data.songs || []);
-      }
+      const lRes = await fetch(buildApiUrl(health.baseUrl || '', '/api/library'));
+      const data = await parseApiJson(lRes, 'Nie udało się pobrać zapisanych utworów.');
+      setCustomSongs(data.songs || []);
     } catch {
-      setBackendHealth({ ok: false });
+      // ignore library read error
     }
+    return health;
   }, []);
 
   useEffect(() => {
@@ -475,39 +462,67 @@ export default function App() {
     });
   }, []);
 
-  const handleDeleteCustomSong = useCallback(async (song) => {
-    if (song.source === 'midi') {
-      setLocalMidis((prev) => {
-        const next = prev.filter((item) => item.id !== song.id);
-        saveLocalMidis(next);
-        return next;
-      });
-      return;
-    }
-    try {
-      const res = await fetch(`/api/library/${encodeURIComponent(song.id)}`, { method: 'DELETE' });
-      if (res.ok) {
-        setCustomSongs((prev) => prev.filter((item) => item.id !== song.id));
-      }
-    } catch {
-      // ignore network error
-    }
+  const handleUpdateLocalMidi = useCallback((updatedSong) => {
+    if (!updatedSong?.id) return;
+    setLocalMidis((prev) => {
+      const next = prev.map((item) => (item.id === updatedSong.id ? updatedSong : item));
+      saveLocalMidis(next);
+      return next;
+    });
   }, []);
 
-  const handleChangeYouTubePreset = useCallback(async (songId, preset) => {
-    try {
-      const res = await fetch(
-        `/api/library/${encodeURIComponent(songId)}?difficulty=${encodeURIComponent(preset)}`
-      );
-      if (res.ok) {
-        const updated = await res.json();
+  const handleDeleteCustomSong = useCallback(
+    async (song) => {
+      if (song.source === 'midi') {
+        setLocalMidis((prev) => {
+          const next = prev.filter((item) => item.id !== song.id);
+          saveLocalMidis(next);
+          return next;
+        });
+        return;
+      }
+      try {
+        const baseUrl = backendHealth?.ok ? backendHealth.baseUrl || '' : '';
+        const res = await fetch(buildApiUrl(baseUrl, `/api/library/${encodeURIComponent(song.id)}`), {
+          method: 'DELETE',
+        });
+        if (res.ok) {
+          setCustomSongs((prev) => prev.filter((item) => item.id !== song.id));
+        }
+      } catch {
+        // ignore network error
+      }
+    },
+    [backendHealth]
+  );
+
+  const handleChangeYouTubePreset = useCallback(
+    async (songId, preset) => {
+      const localMatch = localMidis.find((s) => s.id === songId);
+      if (localMatch) {
+        const updated = rearrangeLocalSong(localMatch, preset);
+        setActiveSong(updated);
+        setLocalMidis((prev) => {
+          const next = prev.map((s) => (s.id === songId ? updated : s));
+          saveLocalMidis(next);
+          return next;
+        });
+        return;
+      }
+      try {
+        const baseUrl = backendHealth?.ok ? backendHealth.baseUrl || '' : '';
+        const res = await fetch(
+          buildApiUrl(baseUrl, `/api/library/${encodeURIComponent(songId)}?difficulty=${encodeURIComponent(preset)}`)
+        );
+        const updated = await parseApiJson(res, 'Nie udało się zmienić gęstości aranżacji.');
         setActiveSong(updated);
         setCustomSongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
-  }, []);
+    },
+    [backendHealth, localMidis]
+  );
 
   const handleToggleFavorite = useCallback((songId) => {
     if (!songId) return;
@@ -833,6 +848,7 @@ export default function App() {
               setCustomSongs((prev) => [newSong, ...prev.filter((s) => s.id !== newSong.id)]);
             }}
             onAddLocalMidi={handleAddLocalMidi}
+            onUpdateLocalMidi={handleUpdateLocalMidi}
             onPlaySong={handleSelectSong}
             onDeleteSong={handleDeleteCustomSong}
             onRefreshLibrary={refreshBackendLibrary}
