@@ -10,6 +10,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CURATED_SONGS } from './data/songs.js';
+import { IS_STORE_BUILD } from './data/storeEdition.js';
 import { clampTier, getSongArrangement } from './data/arrangementEngine.js';
 import { ALL_LESSONS } from './data/course.js';
 import { computePianistProfile, recommendTierForSong } from './retention/skillAnalytics.js';
@@ -53,6 +54,12 @@ import { applyQuestProgress } from './retention/questEngine.js';
 import { rollMysteryDrop } from './retention/rewardEngine.js';
 import { launchConfetti } from './retention/rhythmScoring.js';
 import { selectRecoveringBanditTrigger } from './retention/recommenderBandit.js';
+import { monetization } from './services/monetization.js';
+import {
+  configureNativeShell,
+  isNativeApp,
+  scheduleDailyPracticeReminder,
+} from './services/nativePlatform.js';
 import StudioView from './views/StudioView.jsx';
 import ReelsFeedView from './views/ReelsFeedView.jsx';
 import CourseView from './views/CourseView.jsx';
@@ -60,6 +67,8 @@ import LibraryView from './views/LibraryView.jsx';
 import YouTubeView from './views/YouTubeView.jsx';
 import ProgressView from './views/ProgressView.jsx';
 import MidiModal from './components/MidiModal.jsx';
+import RemoveAdsModal from './components/RemoveAdsModal.jsx';
+import AdBannerSlot, { shouldShowAdBannerSlot } from './components/AdBannerSlot.jsx';
 
 const NAV_ITEMS = [
   { id: 'studio', label: 'Ćwicz' },
@@ -71,7 +80,9 @@ const NAV_ITEMS = [
 
 function routeToHash({ tab, repertoireSub = 'catalog', progressTab = 'ritual' }) {
   if (tab === 'odkrywaj') return '#odkrywaj';
-  if (tab === 'utwory') return repertoireSub === 'import' ? '#youtube' : '#utwory';
+  if (tab === 'utwory') {
+    return repertoireSub === 'import' ? (IS_STORE_BUILD ? '#import' : '#youtube') : '#utwory';
+  }
   if (tab === 'postep') {
     if (progressTab === 'clock') return '#postep-zegar';
     if (progressTab === 'collection') return '#postep-brzmienia';
@@ -141,6 +152,9 @@ export default function App() {
   const [banditState, setBanditState] = useState(loadBanditState);
   const [midiState, setMidiState] = useState(() => casioMidi.getSnapshot());
   const [midiModalOpen, setMidiModalOpen] = useState(false);
+  const [monetizationState, setMonetizationState] = useState(() => monetization.getSnapshot());
+  const [removeAdsModalOpen, setRemoveAdsModalOpen] = useState(false);
+  const bannerRequestedRef = useRef(false);
   const [mastery, setMastery] = useState(() => masteryTracker.getSnapshot());
   const [favorites, setFavorites] = useState(loadFavorites);
   const [customCategories, setCustomCategories] = useState(loadCustomCategories);
@@ -216,6 +230,7 @@ export default function App() {
       if (tabId === 'utwory') setRepertoireSub(nextRepertoireSub);
       if (tabId === 'postep') setProgressInitialTab(nextProgressTab);
       setMidiModalOpen(false);
+      setRemoveAdsModalOpen(false);
 
       pushAppHistory({
         tab: tabId,
@@ -341,6 +356,34 @@ export default function App() {
   useEffect(() => masteryTracker.onChange(setMastery), []);
 
   useEffect(() => {
+    const unsub = monetization.onStateChange(setMonetizationState);
+    monetization.init().catch(() => {});
+    configureNativeShell().catch(() => {});
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (monetizationState.isAdFree) {
+      bannerRequestedRef.current = false;
+      return;
+    }
+    if (
+      monetizationState.initialized &&
+      monetizationState.isNative &&
+      !bannerRequestedRef.current
+    ) {
+      bannerRequestedRef.current = true;
+      monetization.showBanner().catch(() => {
+        bannerRequestedRef.current = false;
+      });
+    }
+  }, [
+    monetizationState.initialized,
+    monetizationState.isNative,
+    monetizationState.isAdFree,
+  ]);
+
+  useEffect(() => {
     const unsub = casioMidi.onStateChange(setMidiState);
     if (navigator.permissions && navigator.requestMIDIAccess) {
       navigator.permissions
@@ -354,6 +397,7 @@ export default function App() {
   }, []);
 
   const refreshBackendLibrary = useCallback(async (explicitBaseUrl = null) => {
+    if (IS_STORE_BUILD) return { ok: false, disabled: true };
     const health = await probeBackendHealth(explicitBaseUrl);
     setBackendHealth(health);
     if (!health.ok) return health;
@@ -369,7 +413,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    refreshBackendLibrary();
+    if (!IS_STORE_BUILD) {
+      refreshBackendLibrary();
+    }
   }, [refreshBackendLibrary]);
 
   const handleUpdatePrefs = useCallback((partial) => {
@@ -418,6 +464,11 @@ export default function App() {
       launchConfetti({ count: 120 });
       pianoSynth.playRewardChime('drop');
       casioMidi.playVictoryLedWave('victory');
+    }
+
+    // Trigger post-song interstitial strictly after clean song completion (NEVER mid-song)
+    if (delta?.addSongsCompleted > 0) {
+      monetization.maybeShowInterstitialAfterSong({ isPlaying: false }).catch(() => {});
     }
   }, []);
 
@@ -559,6 +610,7 @@ export default function App() {
         });
         return;
       }
+      if (IS_STORE_BUILD) return;
       try {
         const baseUrl = backendHealth?.ok ? backendHealth.baseUrl || '' : '';
         const res = await fetch(buildApiUrl(baseUrl, `/api/library/${encodeURIComponent(song.id)}`), {
@@ -587,6 +639,7 @@ export default function App() {
         });
         return;
       }
+      if (IS_STORE_BUILD) return;
       try {
         const baseUrl = backendHealth?.ok ? backendHealth.baseUrl || '' : '';
         const res = await fetch(
@@ -682,6 +735,18 @@ export default function App() {
   );
 
   const handleToggleBrowserReminders = useCallback(async () => {
+    if (isNativeApp()) {
+      const nextEnabled = !banditState.notificationsEnabled;
+      const res = await scheduleDailyPracticeReminder({
+        enabled: nextEnabled,
+        body: smartTrigger?.text || 'Codzienne 5 minut gry buduje trwałą pamięć mięśniową!',
+      });
+      const enabledState = nextEnabled ? Boolean(res?.scheduled) : false;
+      const next = { ...banditState, notificationsEnabled: enabledState };
+      setBanditState(next);
+      saveBanditState(next);
+      return;
+    }
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (banditState.notificationsEnabled) {
       const next = { ...banditState, notificationsEnabled: false };
@@ -730,9 +795,19 @@ export default function App() {
 
   const streakDays = mastery.habit?.currentStreak || 0;
   const countdownText = formatMasteryCountdown(mastery.remainingSeconds);
+  const isMobileOrStore = IS_STORE_BUILD || isNativeApp();
+  const showAdBanner = shouldShowAdBannerSlot(monetizationState);
+  const adBannerHeightPx = showAdBanner
+    ? monetizationState.bannerVisible
+      ? Math.max(52, Number(monetizationState.bannerHeightPx) || 56) + 26
+      : 54
+    : 0;
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell ${showAdBanner ? 'app-shell--with-ad-banner' : ''}`}
+      style={showAdBanner ? { '--ad-banner-h': `${adBannerHeightPx}px` } : undefined}
+    >
       <a className="skip-link" href="#main">
         Przejdź do treści
       </a>
@@ -743,13 +818,17 @@ export default function App() {
           <a
             href="#studio"
             className="brand"
-            aria-label="Piano Studio: strona główna studia gry"
+            aria-label={
+              IS_STORE_BUILD
+                ? 'Klawisz — Studio Nauki Pianina'
+                : 'Piano Studio: strona główna studia gry'
+            }
             onClick={(e) => {
               e.preventDefault();
               navigateTo('studio');
             }}
           >
-            Piano Studio
+            {IS_STORE_BUILD ? 'Klawisz' : 'Piano Studio'}
           </a>
 
           <nav className="nav-links" aria-label="Główna nawigacja">
@@ -777,28 +856,62 @@ export default function App() {
               <span className="topbar__streak-lbl">dni</span>
             </button>
 
-            <span className="vrule" aria-hidden="true" />
+            <span className="vrule topbar__vrule--streak" aria-hidden="true" />
 
             <button
               type="button"
               className="topbar__midi"
               onClick={handleOpenMidiModal}
-              aria-label="Ustawienia połączenia USB MIDI Casio LK-280"
+              aria-label={
+                isMobileOrStore
+                  ? 'Ustawienia połączenia USB i Bluetooth MIDI'
+                  : 'Ustawienia połączenia USB MIDI Casio LK-280'
+              }
             >
               <span
                 className={`status-dot ${midiState.isConnected ? 'status-dot--sage' : ''}`}
                 aria-hidden="true"
               />
-              <span>
+              <span className="topbar__midi-full">
                 {midiState.isConnected
-                  ? midiState.isCasio
+                  ? midiState.isCasio && !isMobileOrStore
                     ? 'Casio LK-280'
-                    : midiState.connectedName.slice(0, 18)
+                    : (midiState.connectedName || 'USB MIDI').slice(0, 18)
+                  : isMobileOrStore
+                  ? 'Klawiatura MIDI'
                   : 'Casio LK-280'}
+              </span>
+              <span className="topbar__midi-short" aria-hidden="true">
+                MIDI
               </span>
             </button>
 
-            <span className="vrule" aria-hidden="true" />
+            <span className="vrule topbar__vrule--midi" aria-hidden="true" />
+
+            <button
+              type="button"
+              data-testid="remove-ads-open-btn"
+              className={`topbar__remove-ads ${
+                monetizationState.isAdFree ? 'topbar__remove-ads--pro' : ''
+              }`}
+              onClick={() => setRemoveAdsModalOpen(true)}
+              aria-label={
+                monetizationState.isAdFree
+                  ? 'Status wersji Pro bez reklam'
+                  : 'Usuń reklamy — jednorazowy zakup na zawsze'
+              }
+            >
+              {monetizationState.isAdFree ? (
+                <>
+                  <span className="status-dot status-dot--sage" aria-hidden="true" />
+                  <span>Pro</span>
+                </>
+              ) : (
+                <span>Bez reklam</span>
+              )}
+            </button>
+
+            <span className="vrule topbar__vrule--cheater" aria-hidden="true" />
 
             <button
               type="button"
@@ -1005,6 +1118,17 @@ export default function App() {
           />
         )}
       </main>
+
+      <AdBannerSlot
+        monetizationState={monetizationState}
+        onOpenRemoveAds={() => setRemoveAdsModalOpen(true)}
+      />
+
+      <RemoveAdsModal
+        open={removeAdsModalOpen}
+        onClose={() => setRemoveAdsModalOpen(false)}
+        monetizationState={monetizationState}
+      />
 
       <MidiModal
         open={midiModalOpen}

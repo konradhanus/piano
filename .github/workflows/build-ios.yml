@@ -1,0 +1,191 @@
+name: Build iOS Store Edition (Xcode & Optional App Store Connect Upload)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/build-ios.yml"
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/build-ios.yml"
+  workflow_dispatch:
+    inputs:
+      upload_to_app_store:
+        description: "Archive signed IPA and upload to App Store Connect (requires Apple signing secrets)"
+        type: boolean
+        required: false
+        default: false
+      marketing_version:
+        description: "iOS MARKETING_VERSION (CFBundleShortVersionString)"
+        required: false
+        default: "1.0.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "build-ios-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: Build & Verify iOS Xcode Project
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run regression tests (web + store mode)
+        working-directory: frontend
+        run: |
+          npm test
+          VITE_STORE_BUILD=true node --test tests/storeAndMonetization.test.mjs
+
+      - name: Build Store Edition web bundle
+        working-directory: frontend
+        env:
+          VITE_STORE_BUILD: "true"
+          VITE_ADMOB_IOS_APP_ID: ${{ secrets.ADMOB_IOS_APP_ID }}
+          VITE_ADMOB_IOS_BANNER_ID: ${{ secrets.ADMOB_IOS_BANNER_ID }}
+          VITE_ADMOB_IOS_INTERSTITIAL_ID: ${{ secrets.ADMOB_IOS_INTERSTITIAL_ID }}
+          VITE_ADMOB_PRODUCTION: ${{ secrets.ADMOB_PRODUCTION }}
+        run: npm run build:store
+
+      - name: Sync Capacitor iOS project (Swift Package Manager)
+        working-directory: frontend
+        run: npx cap sync ios
+
+      - name: Resolve Swift Package dependencies & compile iOS Simulator build
+        working-directory: frontend/ios/App
+        env:
+          ADMOB_IOS_APP_ID: ${{ secrets.ADMOB_IOS_APP_ID }}
+        run: |
+          ADMOB_ID="${ADMOB_IOS_APP_ID:-ca-app-pub-3940256099942544~1458002511}"
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            ADMOB_IOS_APP_ID="$ADMOB_ID" \
+            build
+
+      - name: Archive & Export Signed IPA and Upload to App Store Connect (optional)
+        if: >-
+          ${{
+            inputs.upload_to_app_store == true &&
+            secrets.APPLE_ASC_KEY_P8 != '' &&
+            secrets.APPLE_ASC_KEY_ID != '' &&
+            secrets.APPLE_ASC_ISSUER_ID != '' &&
+            secrets.IOS_DIST_CERT_P12_BASE64 != '' &&
+            secrets.IOS_DIST_CERT_PASSWORD != '' &&
+            secrets.IOS_PROVISIONING_PROFILE_BASE64 != ''
+          }}
+        working-directory: frontend/ios/App
+        env:
+          APPLE_ASC_KEY_P8: ${{ secrets.APPLE_ASC_KEY_P8 }}
+          APPLE_ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+          APPLE_ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+          IOS_DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          ADMOB_IOS_APP_ID: ${{ secrets.ADMOB_IOS_APP_ID }}
+          MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.0' }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/klawisz-build.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          CERT_PATH="$RUNNER_TEMP/dist.p12"
+          PROFILE_PATH="$RUNNER_TEMP/klawisz.mobileprovision"
+          API_KEY_DIR="$HOME/.private_keys"
+          mkdir -p "$API_KEY_DIR" "$HOME/Library/MobileDevice/Provisioning Profiles"
+
+          echo "$IOS_DIST_CERT_P12_BASE64" | base64 --decode > "$CERT_PATH"
+          echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+          printf "%s" "$APPLE_ASC_KEY_P8" > "$API_KEY_DIR/AuthKey_${APPLE_ASC_KEY_ID}.p8"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$IOS_DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+
+          ADMOB_ID="${ADMOB_IOS_APP_ID:-ca-app-pub-3940256099942544~1458002511}"
+          ARCHIVE_PATH="$RUNNER_TEMP/Klawisz.xcarchive"
+          EXPORT_PATH="$RUNNER_TEMP/export"
+
+          xcodebuild archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$ARCHIVE_PATH" \
+            DEVELOPMENT_TEAM=683MXZZR23 \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanuscommercialarts.klawisz \
+            CODE_SIGN_STYLE=Manual \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            ADMOB_IOS_APP_ID="$ADMOB_ID"
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>683MXZZR23</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.hanuscommercialarts.klawisz</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>uploadBitcode</key>
+            <false/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportPath "$EXPORT_PATH" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+          IPA_FILE=$(find "$EXPORT_PATH" -name "*.ipa" | head -n 1)
+          xcrun altool --upload-app \
+            -f "$IPA_FILE" \
+            -t ios \
+            --apiKey "$APPLE_ASC_KEY_ID" \
+            --apiIssuer "$APPLE_ASC_ISSUER_ID"
+
+          rm -f "$CERT_PATH" "$PROFILE_PATH" "$API_KEY_DIR/AuthKey_${APPLE_ASC_KEY_ID}.p8"
+          security delete-keychain "$KEYCHAIN_PATH" || true

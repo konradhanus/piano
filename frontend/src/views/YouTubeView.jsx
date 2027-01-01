@@ -2,14 +2,11 @@
  * Screen 04: Zero-Purple Calm YouTube, Audio & Local MIDI Importer nested under Repertuar IA
  * (1:1 Piano Studio Atelier v2).
  *
- * Works seamlessly BOTH locally (with Python Basic Pitch + yt-dlp backend via start.bat)
- * AND directly on GitHub Pages (https://konradhanus.github.io/piano/):
- *  - .mid / .midi / .rmi files: 100% in-browser parsing (RIFF, SMPTE, SysEx-safe),
- *    2-hand split, fingerings 1–5, Easy/Medium/Full presets & Casio Ch3/Ch4 .mid export.
- *  - .mp3 / .wav / .m4a / .ogg / .flac files: uses Basic Pitch ONNX if local server is connected,
- *    otherwise automatically transcribes 100% client-side in the browser!
- *  - YouTube URL & Search: auto-bridges from GitHub Pages to local `start.bat` (127.0.0.1:8765)
- *    or custom backend URL with clear Polish status messages (zero HTML-as-JSON crashes).
+ * - Store Edition (`IS_STORE_BUILD === true`): 100% client-side MIDI & user-owned audio
+ *   importer only (`midiParser.js` + `audioTranscriber.js`). Zero YouTube UI, zero desktop
+ *   `start.bat` bridge copy, and zero `probeBackendHealth()` calls (tree-shaken by Vite!).
+ * - Default Web / GitHub Pages build (`IS_STORE_BUILD === false`): full YouTube, local
+ *   Basic Pitch ONNX backend bridge, and in-browser MIDI/audio conversion untouched.
  */
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -17,6 +14,7 @@ import { formatTime } from '../utils/musicTheory.js';
 import { parseMidiArrayBuffer, rearrangeLocalSong } from '../midi/midiParser.js';
 import { transcribeAudioFileInBrowser } from '../midi/audioTranscriber.js';
 import { downloadSongAsCasioMidi } from '../midi/midiWriter.js';
+import { IS_STORE_BUILD } from '../data/storeEdition.js';
 import {
   DEFAULT_LOCAL_BACKEND_URL,
   buildApiUrl,
@@ -28,7 +26,379 @@ import {
 const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.m4a', '.flac', '.webm', '.aac', '.opus'];
 const MIDI_EXTENSIONS = ['.mid', '.midi', '.rmi'];
 
-export default function YouTubeView({
+function StoreMidiImporterView({
+  localMidis = [],
+  onAddLocalMidi,
+  onUpdateLocalMidi,
+  onPlaySong,
+  onDeleteSong,
+  onBackToCatalog,
+}) {
+  const [difficulty, setDifficulty] = useState('medium');
+  const [fit61Keys, setFit61Keys] = useState(true);
+  const [startSec, setStartSec] = useState('0');
+  const [endSec, setEndSec] = useState('90');
+  const [job, setJob] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const fileRef = useRef(null);
+
+  const handleLocalDiskFile = async (file) => {
+    if (!file) return;
+    setFormError('');
+    const lower = file.name.toLowerCase();
+
+    if (MIDI_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+      try {
+        setUploading(true);
+        setJob({ status: 'running', progress: 45, message: `Wczytywanie pliku MIDI ${file.name}…` });
+        const buf = await file.arrayBuffer();
+        const parsed = parseMidiArrayBuffer(buf, file.name, {
+          fitTo61: fit61Keys,
+          difficulty,
+        });
+        setJob({
+          status: 'done',
+          progress: 100,
+          message: `Gotowe! Wczytano ${parsed.notes.length} nut (${parsed.bpm} BPM).`,
+          song: parsed,
+        });
+        onAddLocalMidi?.(parsed);
+        onPlaySong?.(parsed);
+      } catch (err) {
+        setJob(null);
+        setFormError(err?.message || 'Nie udało się wczytać pliku MIDI.');
+      } finally {
+        setUploading(false);
+      }
+      return;
+    }
+
+    if (!AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+      setFormError(
+        'Nieobsługiwany format pliku. Wybierz plik MIDI (.mid, .midi) lub audio (.mp3, .wav, .m4a, .ogg, .flac).'
+      );
+      return;
+    }
+
+    const parsedStart = Math.max(0, Number(startSec) || 0);
+    const parsedEnd = endSec.trim() ? Number(endSec) : null;
+    if (parsedEnd !== null && parsedEnd <= parsedStart + 2) {
+      setFormError('Koniec fragmentu musi być co najmniej 3 sekundy późniejszy niż początek.');
+      return;
+    }
+
+    setUploading(true);
+    setJob({ status: 'running', progress: 10, message: `Dekodowanie pliku audio ${file.name} lokalnie…` });
+    try {
+      const song = await transcribeAudioFileInBrowser(file, {
+        difficulty,
+        fit61: fit61Keys,
+        startSec: parsedStart,
+        endSec: parsedEnd,
+        onProgress: (frac, message) => {
+          setJob({ status: 'running', progress: Math.round(frac * 100), message });
+        },
+      });
+      setJob({
+        status: 'done',
+        progress: 100,
+        message: `Gotowe! Rozpoznano ${song.notes.length} nut (${song.bpm} BPM) — gotowe do gry!`,
+        song,
+      });
+      onAddLocalMidi?.(song);
+    } catch (err) {
+      setJob(null);
+      setFormError(err?.message || 'Nie udało się przekonwertować pliku audio na urządzeniu.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleQuickRearrangeAndPlay = (song, nextPreset) => {
+    const updated = rearrangeLocalSong(song, nextPreset);
+    onUpdateLocalMidi?.(updated);
+    onPlaySong?.(updated);
+  };
+
+  const savedAll = [...localMidis];
+  const jobPct = job ? Math.max(0, Math.min(100, Math.round(job.progress || 0))) : 0;
+  const activeStep = jobPct >= 88 ? 4 : jobPct >= 50 ? 3 : jobPct >= 25 ? 2 : job ? 1 : 0;
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <div className="breadcrumb">Repertuar / Import MIDI</div>
+          <h1 className="page-title">Importuj własny plik MIDI lub audio (.mid, .mp3, .wav)</h1>
+        </div>
+        <button type="button" className="btn btn--sm" onClick={onBackToCatalog}>
+          Wróć do katalogu
+        </button>
+      </div>
+
+      <div className="import-grid">
+        <div className="import-left">
+          <div
+            className="local-drop-row"
+            style={
+              dragActive
+                ? {
+                    borderColor: 'var(--at-brass)',
+                    background: 'color-mix(in oklab, var(--at-brass) 10%, transparent)',
+                  }
+                : undefined
+            }
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              const f = e.dataTransfer?.files?.[0];
+              if (f) handleLocalDiskFile(f);
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--at-ivory)' }}>
+                Wczytaj własny plik MIDI lub nagranie audio
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--at-felt)', marginTop: 2 }}>
+                Obsługiwane formaty: .mid, .midi, .mp3, .wav, .m4a, .ogg, .flac. Analiza działa lokalnie na urządzeniu, bez wysyłania plików na serwer.
+              </div>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".mid,.midi,.rmi,.mp3,.wav,.ogg,.m4a,.flac,.aac,.opus"
+              className="visually-hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleLocalDiskFile(f);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={uploading}
+              onClick={() => fileRef.current?.click()}
+            >
+              {uploading ? 'Przetwarzanie…' : 'Wybierz plik'}
+            </button>
+          </div>
+
+          {formError && <span className="field-help field-help--error">{formError}</span>}
+
+          <div className="import-settings-row">
+            <div className="field-group">
+              <span className="field-label field-label--sub">Gęstość aranżacji</span>
+              <div className="seg-group seg-group--walnut" role="group" aria-label="Gęstość aranżacji">
+                {[
+                  ['easy', 'Łatwy'],
+                  ['medium', 'Średni (obie ręce)'],
+                  ['full', 'Pełny'],
+                ].map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    className="seg-btn"
+                    aria-pressed={difficulty === val}
+                    onClick={() => setDifficulty(val)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="trim-pair">
+              <div className="field-group">
+                <label className="field-label field-label--sub" htmlFor="trim-start">
+                  Początek (s)
+                </label>
+                <input
+                  id="trim-start"
+                  type="number"
+                  min={0}
+                  className="input trim-input"
+                  value={startSec}
+                  onChange={(e) => setStartSec(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label field-label--sub" htmlFor="trim-end">
+                  Koniec (s)
+                </label>
+                <input
+                  id="trim-end"
+                  type="number"
+                  min={5}
+                  className="input trim-input"
+                  placeholder="90"
+                  value={endSec}
+                  onChange={(e) => setEndSec(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="fit61-row">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={fit61Keys}
+                className="toggle-switch"
+                onClick={() => setFit61Keys((v) => !v)}
+              >
+                <span className="toggle-switch__knob" aria-hidden="true" />
+              </button>
+              <span>Zakres 61 klawiszy</span>
+            </div>
+          </div>
+
+          <div className="job-well" role="status" aria-live="polite">
+            <div className="job-well__head">
+              <span>
+                {job
+                  ? job.message
+                  : 'Lokalny importer MIDI i audio (.mid, .mp3, .wav) — gotowy do pracy'}
+              </span>
+              <span className="mono" style={{ fontSize: 14, fontWeight: 700, color: 'var(--at-brass)' }}>
+                {job ? `${jobPct}%` : 'Gotowy'}
+              </span>
+            </div>
+            <div className="meter-track">
+              <div
+                className="meter-fill"
+                style={{ transform: `scaleX(${job ? Math.max(0.03, jobPct / 100) : 0})` }}
+              />
+            </div>
+            <div className="job-steps">
+              {[
+                [1, '1. Wczytanie pliku'],
+                [2, '2. Dekodowanie MIDI / audio'],
+                [3, '3. Rozpoznawanie nut'],
+                [4, '4. Podział na 2 ręce'],
+              ].map(([idx, lbl]) => (
+                <span
+                  key={idx}
+                  className={
+                    activeStep > idx
+                      ? 'job-step--done'
+                      : activeStep === idx
+                      ? 'job-step--active'
+                      : ''
+                  }
+                >
+                  {lbl}
+                  {activeStep > idx ? ' (gotowe)' : ''}
+                </span>
+              ))}
+            </div>
+            {job?.status === 'done' && job.song && (
+              <div style={{ display: 'flex', gap: 12, marginTop: 4, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn--primary btn--sm" onClick={() => onPlaySong?.(job.song)}>
+                  Zagraj w Studio
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => downloadSongAsCasioMidi(job.song)}
+                >
+                  Eksportuj .mid
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <aside className="saved-well" aria-label="Zaimportowane utwory">
+          <div className="saved-well__head">
+            <h2 className="saved-well__title">Twoje pliki MIDI i audio</h2>
+            <span style={{ fontSize: 13, color: 'var(--at-muted)' }}>
+              {savedAll.length} zapisane lokalnie
+            </span>
+          </div>
+
+          <hr className="hrule" />
+
+          {savedAll.length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--at-felt)', lineHeight: 1.5 }}>
+              Wybierz własny plik .mid, .mp3 lub .wav po lewej stronie. Rozpoznany utwór zapisze się na urządzeniu z podziałem na prawą i lewą rękę oraz gotowym palcowaniem.
+            </div>
+          ) : (
+            savedAll.map((s) => (
+              <div key={s.id} className="saved-song">
+                <div className="saved-song__top">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--at-ivory)' }}>{s.title}</div>
+                    <div className="saved-song__meta">
+                      <span className="mono">{s.bpm} BPM</span>
+                      <span className="mono">{formatTime(s.duration)}</span>
+                      <span>{s.notes?.length || 0} nut</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => onPlaySong?.(s)}
+                  >
+                    Zagraj
+                  </button>
+                </div>
+                <div className="saved-song__bot">
+                  <div className="preset-links">
+                    <span>Aranżacja:</span>
+                    {[
+                      ['easy', 'Łatwy'],
+                      ['medium', 'Średni'],
+                      ['full', 'Pełny'],
+                    ].map(([preset, lbl], idx) => (
+                      <React.Fragment key={preset}>
+                        {idx > 0 && <span>/</span>}
+                        <button
+                          type="button"
+                          className={`preset-link ${(s.arrangementPreset || 'medium') === preset ? 'preset-link--on' : ''}`}
+                          onClick={() => handleQuickRearrangeAndPlay(s, preset)}
+                        >
+                          {lbl}
+                        </button>
+                      </React.Fragment>
+                    ))}
+                  </div>
+
+                  <div style={{ display: 'inline-flex', gap: 12, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      style={{ padding: 0, fontSize: 12, fontWeight: 600, color: 'var(--at-brass)' }}
+                      onClick={() => downloadSongAsCasioMidi(s)}
+                    >
+                      Pobierz .mid
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      style={{ padding: 0, fontSize: 12, color: 'var(--at-muted)' }}
+                      onClick={() => onDeleteSong?.(s)}
+                    >
+                      Usuń
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function WebYouTubeImporterView({
   backendHealth,
   customSongs = [],
   localMidis = [],
@@ -763,4 +1133,11 @@ export default function YouTubeView({
       </div>
     </>
   );
+}
+
+export default function YouTubeView(props) {
+  if (IS_STORE_BUILD) {
+    return <StoreMidiImporterView {...props} />;
+  }
+  return <WebYouTubeImporterView {...props} />;
 }

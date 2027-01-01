@@ -28,3 +28,28 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Native mobile signing secrets & credentials (NEVER commit — public repo!)
+*.jks
+*.keystore
+keystore.properties
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*play-service*.json
+google-services-key*.json
+store/secrets/
+store/builds/
+
+# Android & iOS native build outputs / caches
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/capacitor-cordova-android-plugins/
+frontend/ios/App/Pods/
+frontend/ios/App/build/
+frontend/ios/DerivedData/
+frontend/ios/App/App/public/
+frontend/android/app/src/main/assets/public/

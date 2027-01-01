@@ -14,6 +14,8 @@
  */
 
 import { masteryTracker } from '../utils/masteryTracker.js';
+import { isNativeApp } from '../services/nativePlatform.js';
+import { isNativeMidiAvailable, openNativeMidiAccess } from '../services/nativeMidiBridge.js';
 
 const LEGACY_STORAGE_KEY_V3 = 'klawisz_casio_midi_settings_v3';
 const STORAGE_KEY = 'klawisz_casio_midi_settings_v4';
@@ -185,7 +187,9 @@ function isSoftwareSynthName(name = '') {
 class CasioMidiController {
   constructor() {
     this.access = null;
-    this.supported = typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
+    const hasWebMidi = typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
+    this.supported = hasWebMidi || isNativeMidiAvailable();
+    this.transport = 'none'; // 'web' | 'native' | 'none'
     this.permissionState = 'idle'; // 'idle' | 'granted' | 'denied' | 'unsupported'
     this.errorMessage = '';
     this.sysexEnabled = false;
@@ -290,6 +294,7 @@ class CasioMidiController {
     const isCasio = Boolean(connectedName && isCasioName(connectedName));
     return {
       supported: this.supported,
+      transport: this.transport,
       permissionState: this.permissionState,
       errorMessage: this.errorMessage,
       inputs: this.inputs.map((p) => ({
@@ -324,10 +329,47 @@ class CasioMidiController {
   }
 
   async connect({ requestSysex = true } = {}) {
-    this.supported = typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
-    if (!this.supported) {
+    const hasWebMidi = typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
+    const nativeAvailable = isNativeMidiAvailable();
+    const useNative = isNativeApp() || (!hasWebMidi && nativeAvailable);
+    this.supported = hasWebMidi || nativeAvailable;
+
+    if (useNative) {
+      try {
+        const nativeAccess = await openNativeMidiAccess();
+        if (this.access && this.access !== nativeAccess) {
+          this.access.onstatechange = null;
+          if (typeof this.access.disconnect === 'function') {
+            this.access.disconnect().catch(() => {});
+          }
+        }
+        this.access = nativeAccess;
+        this.transport = 'native';
+        this.sysexEnabled = Boolean(nativeAccess.sysexEnabled);
+        this.permissionState = 'granted';
+        this.errorMessage = '';
+        this.access.onstatechange = () => this._refreshPorts();
+        this._refreshPorts({ forceRebind: true });
+
+        if (this.sysexEnabled && this.activeOutput) {
+          this._queryCasioModelName();
+        }
+        return true;
+      } catch (err) {
+        this.permissionState = 'denied';
+        this.sysexEnabled = false;
+        this.transport = 'none';
+        this.errorMessage =
+          err?.message || 'Nie udało się połączyć z natywnym interfejsem USB/Bluetooth MIDI.';
+        this._emitState();
+        return false;
+      }
+    }
+
+    if (!hasWebMidi) {
       this.permissionState = 'unsupported';
       this.sysexEnabled = false;
+      this.transport = 'none';
       this.errorMessage =
         'Twoja przeglądarka nie obsługuje Web MIDI API. Użyj Google Chrome, Microsoft Edge lub Opery.';
       this._emitState();
@@ -348,6 +390,7 @@ class CasioMidiController {
       } catch {
         this.permissionState = 'denied';
         this.sysexEnabled = false;
+        this.transport = 'none';
         this.errorMessage =
           'Brak zgody na dostęp do urządzeń MIDI. Zezwól przeglądarce w ustawieniach witryny i spróbuj ponownie.';
         this._emitState();
@@ -359,6 +402,7 @@ class CasioMidiController {
       this.access.onstatechange = null;
     }
     this.access = access;
+    this.transport = 'web';
     this.sysexEnabled = Boolean(access.sysexEnabled);
     this.permissionState = 'granted';
     this.errorMessage = '';
@@ -372,6 +416,18 @@ class CasioMidiController {
       this._emitState();
     }
     return true;
+  }
+
+  /**
+   * Lists currently connected MIDI input & output ports (refreshes native devices if active).
+   */
+  async listDevices() {
+    if (this.access && typeof this.access.refreshDevices === 'function') {
+      await this.access.refreshDevices();
+      this._refreshPorts();
+    }
+    const snap = this.getSnapshot();
+    return { inputs: snap.inputs, outputs: snap.outputs };
   }
 
   /**

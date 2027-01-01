@@ -9,6 +9,7 @@ import { formatTime } from '../utils/musicTheory.js';
 import { getMemoryStatus, getRustingSongs } from '../retention/fsrsEngine.js';
 import { rankRecommendedSongs } from '../retention/recommenderBandit.js';
 import { SONG_GENRES, SONG_DECADES, DECADE_HEADINGS } from '../data/songs.js';
+import { IS_STORE_BUILD } from '../data/storeEdition.js';
 import {
   DIFFICULTY_LABELS,
   getSongArrangement,
@@ -373,7 +374,7 @@ export default function LibraryView({
             <th>Utwór</th>
             <th style={{ width: 54 }}>Rok</th>
             <th style={{ width: 118 }}>{secondaryMetaHeader}</th>
-            <th style={{ width: 176 }}>Brzmienie Casio</th>
+            <th style={{ width: 176 }}>{IS_STORE_BUILD ? 'Brzmienie' : 'Brzmienie Casio'}</th>
             <th style={{ width: 202 }}>Poziom (1–5) i zakres</th>
             <th style={{ width: 84 }}>Tempo / Czas</th>
             <th style={{ width: 138 }}>Ostatnio / trend</th>
@@ -684,7 +685,7 @@ export default function LibraryView({
             </span>
           )}
           <button type="button" className="btn btn--primary" onClick={onOpenImport}>
-            Dodaj z YouTube lub MIDI
+            {IS_STORE_BUILD ? 'Importuj plik MIDI / audio' : 'Dodaj z YouTube lub MIDI'}
           </button>
         </div>
       </div>

@@ -1,0 +1,128 @@
+name: Build Android Store Edition (APK & AAB)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/build-android.yml"
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/build-android.yml"
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Android versionCode override (default: github.run_number)"
+        required: false
+        default: ""
+      version_name:
+        description: "Android versionName override (default: 1.0.0)"
+        required: false
+        default: "1.0.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "build-android-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Build Android APK & Release AAB
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Setup Android SDK (API 36)
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 36 & Build Tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run regression tests (web + store mode)
+        working-directory: frontend
+        run: |
+          npm test
+          VITE_STORE_BUILD=true node --test tests/storeAndMonetization.test.mjs
+
+      - name: Build Store Edition web bundle
+        working-directory: frontend
+        env:
+          VITE_STORE_BUILD: "true"
+          VITE_ADMOB_ANDROID_APP_ID: ${{ secrets.ADMOB_ANDROID_APP_ID }}
+          VITE_ADMOB_ANDROID_BANNER_ID: ${{ secrets.ADMOB_ANDROID_BANNER_ID }}
+          VITE_ADMOB_ANDROID_INTERSTITIAL_ID: ${{ secrets.ADMOB_ANDROID_INTERSTITIAL_ID }}
+          VITE_ADMOB_PRODUCTION: ${{ secrets.ADMOB_PRODUCTION }}
+        run: npm run build:store
+
+      - name: Sync Capacitor Android project
+        working-directory: frontend
+        run: npx cap sync android
+
+      - name: Decode optional Android release upload keystore
+        id: keystore
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        working-directory: frontend/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > upload-keystore.jks
+          echo "path=$(pwd)/upload-keystore.jks" >> "$GITHUB_OUTPUT"
+
+      - name: Build Debug APK & Release AAB
+        working-directory: frontend/android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ADMOB_ANDROID_APP_ID: ${{ secrets.ADMOB_ANDROID_APP_ID }}
+        run: |
+          chmod +x gradlew
+          VC="${{ inputs.version_code || github.run_number }}"
+          VN="${{ inputs.version_name || '1.0.0' }}"
+          ./gradlew assembleDebug bundleRelease -PVERSION_CODE="$VC" -PVERSION_NAME="$VN"
+
+      - name: Clean temporary keystore file
+        if: always()
+        working-directory: frontend/android
+        run: rm -f upload-keystore.jks
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: klawisz-android-debug-apk
+          path: frontend/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Upload Release AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: klawisz-android-release-aab
+          path: frontend/android/app/build/outputs/bundle/release/*.aab
+          retention-days: 30

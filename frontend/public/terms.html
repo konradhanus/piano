@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Regulamin i Licencja (EULA) / Terms of Use — Klawisz</title>
+    <meta
+      name="description"
+      content="Regulamin korzystania z aplikacji (Terms of Use / EULA) Klawisz — Nauka Pianina (Klawisz — Piano Trainer): zakupy jednorazowe IAP, katalog w domenie publicznej, import MIDI i nota o znakach towarowych."
+    />
+    <style>
+      :root {
+        --bg: #faf8f4;
+        --surface: #ffffff;
+        --ink: #1c1917;
+        --muted: #57534e;
+        --line: #e7e2d9;
+        --accent: #b45309;
+        --accent-soft: #fef3c7;
+        --radius: 14px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141210;
+          --surface: #1e1b18;
+          --ink: #f5f2ec;
+          --muted: #b5aea4;
+          --line: #322d27;
+          --accent: #f59e0b;
+          --accent-soft: #3b2a10;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+      .bar {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 14px 20px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        font-weight: 700;
+        font-size: 1.05rem;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .brand span { color: var(--accent); }
+      .nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        font-size: 0.9rem;
+      }
+      .nav-links a {
+        color: var(--muted);
+        text-decoration: none;
+        padding: 5px 10px;
+        border-radius: 8px;
+      }
+      .nav-links a:hover,
+      .nav-links a.active {
+        color: var(--ink);
+        background: var(--line);
+      }
+      .lang-switch {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      .lang-switch button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        padding: 6px 12px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .lang-switch button[aria-pressed="true"] {
+        background: var(--accent);
+        color: #fff;
+      }
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+      .hero {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 26px 24px;
+        margin-bottom: 24px;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        margin-bottom: 10px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(1.55rem, 3vw, 2.05rem);
+        line-height: 1.25;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 0.92rem;
+        margin: 0;
+      }
+      section.doc {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 28px 24px;
+        margin-bottom: 24px;
+      }
+      h2 {
+        margin-top: 24px;
+        margin-bottom: 10px;
+        font-size: 1.18rem;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 6px;
+      }
+      h2:first-child { margin-top: 0; }
+      p, li { font-size: 0.97rem; }
+      ul { padding-left: 20px; }
+      .callout {
+        background: var(--bg);
+        border-left: 4px solid var(--accent);
+        padding: 14px 16px;
+        border-radius: 8px;
+        margin: 16px 0;
+      }
+      a { color: var(--accent); }
+      footer {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 20px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.88rem;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="./terms.html"><span>♪</span> Klawisz — Terms &amp; EULA</a>
+        <nav class="nav-links" aria-label="Legal navigation">
+          <a href="./privacy.html">Prywatność / Privacy</a>
+          <a href="./support.html">Pomoc / Support</a>
+          <a class="active" href="./terms.html">Regulamin / Terms</a>
+        </nav>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="both" aria-pressed="true">PL + EN</button>
+          <button type="button" data-lang="pl" aria-pressed="false">Polski</button>
+          <button type="button" data-lang="en" aria-pressed="false">English</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="hero">
+        <span class="badge">Terms of Use · Regulamin · EULA</span>
+        <h1>Regulamin i Warunki Korzystania / Terms of Use (EULA)</h1>
+        <p class="meta">
+          Aplikacja / App: <strong>Klawisz — Nauka Pianina</strong> (<strong>Klawisz — Piano Trainer</strong>) ·
+          Deweloper / Developer: <strong>Konrad Hanus</strong> ·
+          Data wejścia w życie / Effective date: <strong>1 kwietnia 2026 / April 1, 2026</strong>
+        </p>
+      </div>
+
+      <!-- ════════════════════ POLSKI ════════════════════ -->
+      <section class="doc" id="pl" lang="pl">
+        <h2>Warunki Korzystania i Licencja Użytkownika Końcowego (Polski)</h2>
+
+        <h2>1. Postanowienia ogólne i licencja</h2>
+        <p>
+          Pobierając lub korzystając z aplikacji <strong>Klawisz — Nauka Pianina</strong> (dalej: „Aplikacja”),
+          akceptujesz niniejszy Regulamin oraz <a href="./privacy.html">Politykę Prywatności</a>.
+          Deweloper (Konrad Hanus) udziela Ci osobistej, niewyłącznej, nieprzenoszalnej i odwołalnej licencji na korzystanie
+          z Aplikacji wyłącznie do własnych, niekomercyjnych celów edukacyjnych i rozrywkowych na urządzeniach kompatybilnych
+          z systemem iOS lub Android. Na urządzeniach Apple zastosowanie ma dodatkowo
+          <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" rel="noopener noreferrer" target="_blank">Standardowa Licencja Apple (EULA)</a>.
+        </p>
+
+        <h2>2. Zakup jednorazowy w aplikacji (Non-Consumable IAP)</h2>
+        <ul>
+          <li>
+            Aplikacja oferuje opcjonalny, jednorazowy zakup niezużywalny: <strong>Usuń reklamy na zawsze</strong>
+            (<code>com.hanuscommercialarts.klawisz.remove_ads</code>). Nie jest to subskrypcja i nie wiąże się z żadnymi opłatami cyklicznymi.
+          </li>
+          <li>
+            Płatność realizowana jest za pośrednictwem Twojego konta Apple App Store (StoreKit 2) lub Google Play (Play Billing v8).
+          </li>
+          <li>
+            Uprawnienie można bezpłatnie przywrócić na innych urządzeniach z tym samym kontem sklepu za pomocą przycisku
+            <strong>„Przywróć zakupy”</strong>.
+          </li>
+          <li>
+            Zwroty płatności podlegają zasadom odpowiednio sklepu
+            <a href="https://reportaproblem.apple.com/" rel="noopener noreferrer" target="_blank">Apple App Store</a> lub
+            <a href="https://support.google.com/googleplay/answer/2479637" rel="noopener noreferrer" target="_blank">Google Play</a>.
+          </li>
+        </ul>
+
+        <h2>3. Katalog utworów w domenie publicznej i treści autorskie</h2>
+        <p>
+          Wbudowany repertuar wersji mobilnej (Store Edition) obejmuje wyłącznie utwory muzyczne znajdujące się w światowej
+          <strong>domenie publicznej</strong> (kompozytorzy zmarli przed 1955 r., w tym dzieła klasyczne, kolędy polskie
+          i melodie tradycyjne), oryginalne aranżacje dydaktyczne stworzone dla Aplikacji, autorskie etiudy
+          <strong>Klawisz Originals</strong> oraz 80 autorskich lekcji Akademii Pianina. Wszelkie aranżacje, kod źródłowy,
+          lekcje oraz projekt interfejsu są chronione prawem autorskim Konrada Hanusa.
+        </p>
+
+        <h2>4. Odpowiedzialność za własne pliki MIDI i audio</h2>
+        <p>
+          Aplikacja umożliwia lokalny import własnych plików <code>.mid</code>/<code>.midi</code> oraz plików audio
+          z pamięci urządzenia użytkownika w celu prywatnej nauki gry. Korzystając z tej funkcji, oświadczasz, że posiadasz
+          prawo do przetwarzania zaimportowanych plików na własny użytek prywatny i ponosisz wyłączną odpowiedzialność za
+          zgodność ich wykorzystania z obowiązującym prawem autorskim. Aplikacja nie udostępnia, nie rozpowszechnia ani nie
+          przechowuje plików użytkowników na serwerach zewnętrznych.
+        </p>
+
+        <h2>5. Brak powiązań ze znakami towarowymi producentów sprzętu (Disclaimer)</h2>
+        <div class="callout">
+          <strong>Klawisz</strong> jest w 100% niezależną aplikacją edukacyjną i <strong>nie jest powiązany, autoryzowany,
+          sponsorowany ani oficjalnie wspierany przez Casio Computer Co., Ltd. (Casio®, LK-280), Yamaha®, Roland®, Korg®,
+          Apple® ani Google®</strong>. Wszelkie nazwy modeli klawiatur MIDI i marek pojawiające się w aplikacji lub dokumentacji
+          są zastrzeżonymi znakami towarowymi ich prawowitych właścicieli i służą wyłącznie do opisu technicznej kompatybilności
+          sprzętowej (użycie informacyjne / nominatywne).
+        </div>
+
+        <h2>6. Wyłączenie odpowiedzialności i prawo właściwe</h2>
+        <p>
+          Aplikacja dostarczana jest w stanie „takim, w jakim jest” (<em>as is</em>). Deweloper dokłada należytej staranności,
+          aby Aplikacja działała niezawodnie, jednak nie gwarantuje pełnej kompatybilności z każdym przewodem USB OTG ani każdym
+          modelem klawiatury MIDI dostępnym na rynku. Niniejszy Regulamin podlega prawu polskiemu, przy czym nie narusza on
+          bezwzględnie obowiązujących praw konsumentów wynikających z prawa Unii Europejskiej i przepisów kraju zamieszkania użytkownika.
+        </p>
+
+        <h2>7. Kontakt</h2>
+        <p>
+          Pytania dotyczące Regulaminu kieruj na adres: <a href="mailto:konrad.hanus@gmail.com">konrad.hanus@gmail.com</a>.
+        </p>
+      </section>
+
+      <!-- ════════════════════ ENGLISH ════════════════════ -->
+      <section class="doc" id="en" lang="en">
+        <h2>Terms of Use &amp; End-User License Agreement (English)</h2>
+
+        <h2>1. Acceptance &amp; License Grant</h2>
+        <p>
+          By downloading or using <strong>Klawisz — Piano Trainer</strong> (the "App"), you agree to these Terms of Use
+          and our <a href="./privacy.html">Privacy Policy</a>. Developer Konrad Hanus grants you a personal, non-exclusive,
+          non-transferable, revocable license to use the App solely for personal, non-commercial educational and practice purposes.
+          On Apple iOS devices, these Terms supplement Apple's
+          <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" rel="noopener noreferrer" target="_blank">Standard EULA</a>.
+        </p>
+
+        <h2>2. Non-Consumable In-App Purchase</h2>
+        <ul>
+          <li>
+            The App offers an optional one-time non-consumable purchase: <strong>Remove Ads Forever</strong>
+            (product ID: <code>com.hanuscommercialarts.klawisz.remove_ads</code>). This is a single lifetime unlock—not a recurring subscription.
+          </li>
+          <li>
+            All payments are billed and processed exclusively by Apple App Store (StoreKit 2) or Google Play (Play Billing v8).
+          </li>
+          <li>
+            You may restore your purchase on any compatible device signed into the same Apple ID or Google account using the
+            in-app <strong>"Restore Purchases"</strong> button.
+          </li>
+          <li>
+            Refund requests are governed exclusively by
+            <a href="https://reportaproblem.apple.com/" rel="noopener noreferrer" target="_blank">Apple App Store</a> or
+            <a href="https://support.google.com/googleplay/answer/2479637" rel="noopener noreferrer" target="_blank">Google Play</a> refund policies.
+          </li>
+        </ul>
+
+        <h2>3. Public Domain Catalog &amp; Original Content</h2>
+        <p>
+          The built-in mobile Store Edition catalog consists exclusively of worldwide <strong>Public Domain</strong> compositions
+          (composers deceased before 1955, including classical masterworks, traditional carols, and folk melodies) arranged
+          specifically for Klawisz, original <strong>Klawisz Originals</strong> training studies, and 80 original Piano Academy
+          lessons. All custom arrangements, curriculum text, software code, and UI designs remain the intellectual property of Konrad Hanus.
+        </p>
+
+        <h2>4. User-Owned Local MIDI &amp; Audio Import Responsibility</h2>
+        <p>
+          Klawisz allows you to import your own local <code>.mid</code>/<code>.midi</code> or audio files from your device for
+          private practice. You represent that you own or have lawful permission to use any file you import and assume sole
+          responsibility for compliance with applicable copyright laws. Imported files are processed strictly on-device and are
+          never uploaded, shared, or redistributed by the App.
+        </p>
+
+        <h2>5. Third-Party Hardware Trademarks &amp; Non-Affiliation Disclaimer</h2>
+        <div class="callout">
+          <strong>Klawisz</strong> is an independent educational application and is <strong>not affiliated with, endorsed by,
+          sponsored by, or officially connected to Casio Computer Co., Ltd. (Casio®, LK-280), Yamaha®, Roland®, Korg®, Apple®,
+          or Google®</strong>. All third-party product names and trademarks are the property of their respective owners and are
+          referenced solely for nominative hardware compatibility purposes.
+        </div>
+
+        <h2>6. Disclaimer of Warranties &amp; Governing Law</h2>
+        <p>
+          The App is provided "as is" without warranties of uninterrupted operation or compatibility with every third-party USB
+          adapter or MIDI keyboard model. These Terms are governed by the laws of Poland, without limiting mandatory statutory
+          consumer protection rights applicable in the European Union or your jurisdiction of residence.
+        </p>
+
+        <h2>7. Contact</h2>
+        <p>
+          For questions regarding these Terms, please contact <a href="mailto:konrad.hanus@gmail.com">konrad.hanus@gmail.com</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <span>© 2026 Konrad Hanus · Klawisz — Nauka Pianina / Piano Trainer</span>
+      <span>
+        <a href="./privacy.html">Prywatność / Privacy</a> ·
+        <a href="./support.html">Pomoc / Support</a> ·
+        <a href="mailto:konrad.hanus@gmail.com">konrad.hanus@gmail.com</a>
+      </span>
+    </footer>
+
+    <script>
+      (function () {
+        const btns = document.querySelectorAll('.lang-switch button');
+        const pl = document.getElementById('pl');
+        const en = document.getElementById('en');
+        function applyLang(mode) {
+          pl.classList.toggle('hidden', mode === 'en');
+          en.classList.toggle('hidden', mode === 'pl');
+          btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === mode)));
+        }
+        btns.forEach((b) => b.addEventListener('click', () => applyLang(b.dataset.lang)));
+        const params = new URLSearchParams(window.location.search);
+        const q = params.get('lang');
+        if (q === 'pl' || q === 'en') applyLang(q);
+      })();
+    </script>
+  </body>
+</html>

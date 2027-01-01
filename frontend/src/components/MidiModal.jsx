@@ -9,6 +9,8 @@ import { casioMidi } from '../midi/casioMidi.js';
 import { pianoSynth } from '../audio/pianoSynth.js';
 import { midiToNoteName } from '../utils/musicTheory.js';
 import { DEFAULT_CASIO_TONE } from '../data/casioTones.js';
+import { IS_STORE_BUILD } from '../data/storeEdition.js';
+import { isNativeApp } from '../services/nativePlatform.js';
 import { LiveToneModeControl } from './SongTonePicker.jsx';
 
 export default function MidiModal({
@@ -37,6 +39,7 @@ export default function MidiModal({
   const settings = midiState.settings;
   const hasOutput = Boolean(midiState.activeOutputId && midiState.activeOutputId !== '__none__');
   const currentTone = midiState.activeTone || activeTone || DEFAULT_CASIO_TONE;
+  const isMobileOrStore = IS_STORE_BUILD || isNativeApp();
 
   const handleTestLeds = async () => {
     if (testingLed) return;
@@ -73,11 +76,15 @@ export default function MidiModal({
     : 'idle';
 
   const statusText = !midiState.supported
-    ? 'Ta przeglądarka nie obsługuje Web MIDI API. Użyj Chrome, Edge lub Opery.'
+    ? isMobileOrStore
+      ? 'Połączenie z klawiaturą MIDI wymaga urządzenia z obsługą USB-C / Lightning OTG lub Bluetooth MIDI. Możesz ćwiczyć bezpośrednio na ekranowej klawiaturze dotykowej.'
+      : 'Ta przeglądarka nie obsługuje Web MIDI API. Użyj Chrome, Edge lub Opery.'
     : midiState.errorMessage
     ? midiState.errorMessage
     : midiState.isConnected
     ? `Połączono z ${midiState.connectedName}${midiState.casioModelName ? ` (${midiState.casioModelName})` : ''} — kanały diod ${settings.leftChannel}/${settings.rightChannel}${midiState.sysexEnabled ? ', SysEx aktywny' : ''}.`
+    : isMobileOrStore
+    ? 'Gotowe do połączenia — podłącz klawiaturę kablem USB-C / Lightning OTG lub przez Bluetooth MIDI i kliknij Odśwież urządzenia MIDI.'
     : 'Gotowe do połączenia — podłącz Casio LK-280 kablem USB i kliknij Odśwież porty USB.';
 
   return (
@@ -95,7 +102,9 @@ export default function MidiModal({
         <div className="midi-sheet__head">
           <div>
             <h2 id="midi-dialog-title" className="midi-sheet__title">
-              Casio LK-280 — połączenie USB MIDI i diody LED
+              {isMobileOrStore
+                ? 'Klawiatura MIDI — połączenie USB i Bluetooth'
+                : 'Casio LK-280 — połączenie USB MIDI i diody LED'}
             </h2>
             <div
               className={`midi-sheet__status ${
@@ -165,7 +174,9 @@ export default function MidiModal({
           <div className="midi-tone-row">
             <div className="midi-tone-info">
               <span className="midi-ch__label midi-ch__label--brass">
-                Aktywne brzmienie Casio LK-280 (MIDI Ch 1)
+                {isMobileOrStore
+                  ? 'Aktywne brzmienie MIDI (kanał 1 · opcjonalna zgodność z Casio LK-280)'
+                  : 'Aktywne brzmienie Casio LK-280 (MIDI Ch 1)'}
               </span>
               <div className="midi-tone-value">
                 <span className="midi-tone-num">{currentTone.casioNumber}</span>
@@ -212,17 +223,24 @@ export default function MidiModal({
               />
               <span>
                 {midiState.cheaterMutedA01
-                  ? 'Tryb CHEATER aktywny — Casio A01 wyciszone przez SysEx, głośniki grają wyłącznie poprawne nuty.'
+                  ? 'Tryb CHEATER aktywny — kanał lokalny wyciszony przez SysEx, głośniki grają wyłącznie poprawne nuty.'
                   : settings.liveToneMode === 'casio_thru'
-                  ? 'Tryb CHEATER aktywny (MIDI Thru) — przy Local = Off na Casio błędne klawisze są wyciszone.'
+                  ? 'Tryb CHEATER aktywny (MIDI Thru) — przy Local = Off na klawiaturze błędne klawisze są wyciszone.'
                   : settings.liveToneMode === 'browser_synth'
-                  ? 'Tryb CHEATER aktywny (Głośniki komputera) — przeglądarka gra wyłącznie poprawne nuty (ścisz Casio).'
+                  ? isMobileOrStore
+                    ? 'Tryb CHEATER aktywny (Głośniki urządzenia) — aplikacja gra wyłącznie poprawne nuty (ścisz klawiaturę).'
+                    : 'Tryb CHEATER aktywny (Głośniki komputera) — przeglądarka gra wyłącznie poprawne nuty (ścisz Casio).'
+                  : isMobileOrStore
+                  ? 'Tryb CHEATER: aby klawiatura nie grała błędnego klawisza, włącz SysEx, ustaw Local = Off (MIDI Thru) lub użyj głośników urządzenia.'
                   : 'Tryb CHEATER: aby Casio nie grało błędnego klawisza, włącz SysEx, ustaw Local = Off (MIDI Thru) lub wybierz Głośniki komputera.'}
               </span>
             </div>
           )}
           <p className="midi-tone-note">
-            Odsłuch i próbki wysyłają Bank Select (CC0) + Program Change na kanale 1. Ręcznie na panelu Casio LK-280 możesz też zawsze wpisać{' '}
+            Odsłuch i próbki wysyłają Bank Select (CC0) + Program Change na kanale 1.{' '}
+            {isMobileOrStore
+              ? 'Na kompatybilnych klawiaturach (np. Casio LK-280) możesz też wybrać barwę ręcznie:'
+              : 'Ręcznie na panelu Casio LK-280 możesz też zawsze wpisać'}{' '}
             <span className="mono">TONE {currentTone.casioNumber}</span>.
           </p>
         </div>
@@ -278,7 +296,11 @@ export default function MidiModal({
         {/* Hairline-Separated Toggle Switches */}
         <div className="midi-toggles">
           <div className="midi-toggle-row">
-            <span>Odtwarzaj odsłuch przez głośniki keyboarda (MIDI kanał 1 zamiast laptopa)</span>
+            <span>
+              {isMobileOrStore
+                ? 'Odtwarzaj odsłuch przez głośniki klawiatury MIDI (kanał 1 zamiast głośników urządzenia)'
+                : 'Odtwarzaj odsłuch przez głośniki keyboarda (MIDI kanał 1 zamiast laptopa)'}
+            </span>
             <button
               type="button"
               role="switch"
@@ -293,7 +315,11 @@ export default function MidiModal({
           <hr className="hrule" />
 
           <div className="midi-toggle-row">
-            <span>MIDI Thru — kieruj fizyczne klawisze przez wybrane brzmienie MIDI (tylko przy Local Control = Off na Casio)</span>
+            <span>
+              {isMobileOrStore
+                ? 'MIDI Thru — kieruj fizyczne klawisze przez wybrane brzmienie MIDI (przy Local Control = Off na instrumencie)'
+                : 'MIDI Thru — kieruj fizyczne klawisze przez wybrane brzmienie MIDI (tylko przy Local Control = Off na Casio)'}
+            </span>
             <button
               type="button"
               role="switch"
@@ -309,7 +335,11 @@ export default function MidiModal({
           <hr className="hrule" />
 
           <div className="midi-toggle-row">
-            <span>Zapalaj fizyczne diody LED klawiszy podczas gry</span>
+            <span>
+              {isMobileOrStore
+                ? 'Zapalaj diody LED klawiszy (opcjonalnie dla kompatybilnych klawiatur podświetlanych)'
+                : 'Zapalaj fizyczne diody LED klawiszy podczas gry'}
+            </span>
             <button
               type="button"
               role="switch"
@@ -324,7 +354,11 @@ export default function MidiModal({
           <hr className="hrule" />
 
           <div className="midi-toggle-row">
-            <span>Ciche diody (wycisza automatyczny dźwięk z Casio na kanałach 3 i 4)</span>
+            <span>
+              {isMobileOrStore
+                ? 'Ciche diody LED (wycisza automatyczny dźwięk na kanałach 3 i 4 w klawiaturach podświetlanych)'
+                : 'Ciche diody (wycisza automatyczny dźwięk z Casio na kanałach 3 i 4)'}
+            </span>
             <button
               type="button"
               role="switch"
@@ -339,7 +373,11 @@ export default function MidiModal({
           <hr className="hrule" />
 
           <div className="midi-toggle-row midi-toggle-row--muted">
-            <span>Wycisz syntezator przeglądarki (używaj wyłącznie głośników Casio)</span>
+            <span>
+              {isMobileOrStore
+                ? 'Wycisz wbudowany syntezator (używaj wyłącznie głośników podłączonej klawiatury MIDI)'
+                : 'Wycisz syntezator przeglądarki (używaj wyłącznie głośników Casio)'}
+            </span>
             <button
               type="button"
               role="switch"
@@ -376,7 +414,7 @@ export default function MidiModal({
           />
         </div>
 
-        {/* Footer Actions & Keyboard Fallback Hint */}
+        {/* Footer Actions & Connection Fallback Hint */}
         <div className="midi-sheet__foot">
           <div className="midi-sheet__foot-left">
             <button
@@ -388,7 +426,7 @@ export default function MidiModal({
               }}
               disabled={!midiState.supported}
             >
-              Odśwież porty USB
+              {isMobileOrStore ? 'Odśwież urządzenia MIDI' : 'Odśwież porty USB'}
             </button>
             <button
               type="button"
@@ -399,9 +437,15 @@ export default function MidiModal({
             </button>
           </div>
           <span className="midi-sheet__hint">
-            Bez kabla możesz grać myszką lub klawiaturą komputera (Z–M, Q–P).
+            {isMobileOrStore
+              ? 'Podłącz klawiaturę przez USB-C / Lightning OTG lub Bluetooth MIDI albo graj na klawiaturze dotykowej.'
+              : 'Bez kabla możesz grać myszką lub klawiaturą komputera (Z–M, Q–P).'}
           </span>
         </div>
+
+        <p className="midi-sheet__disclaimer">
+          Nazwy marek instrumentów (np. Casio) służą wyłącznie wskazaniu kompatybilności MIDI i należą do ich właścicieli.
+        </p>
       </div>
     </dialog>
   );

@@ -721,7 +721,7 @@ export default {
         { part: 'verse1', label: 'Zwrotka 1 (część A)', intensity: 1 },
         { part: 'chorus1', label: 'Zwrotka 1 (część B)', intensity: 2 },
         { part: 'verse2', label: 'Zwrotka 2 (wariacja)', intensity: 2 },
-        { part: 'bridge', label: 'Mostek (Canticle)', intensity: 2 },
+        { part: 'bridge', label: 'Mostek (Wariacja dorycka)', intensity: 2 },
         { part: 'chorusFinal', label: 'Finał ballady', intensity: 3 },
         { part: 'outro', label: 'Koda dorycka', intensity: 0 },
       ],
@@ -731,7 +731,7 @@ export default {
         { part: 'chorus1', label: 'Zwrotka 1 (część B)', intensity: 2 },
         { part: 'solo', label: 'Interludium harfowe', intensity: 2 },
         { part: 'verse2', label: 'Zwrotka 2 (wariacja)', intensity: 2 },
-        { part: 'bridge', label: 'Mostek (Canticle)', intensity: 2 },
+        { part: 'bridge', label: 'Mostek (Wariacja dorycka)', intensity: 2 },
         { part: 'chorusFinal', label: 'Wielki finał (oktawy)', intensity: 3 },
         { part: 'outro', label: 'Koda koncertowa', intensity: 0 },
       ],
@@ -879,7 +879,7 @@ export default {
 
       // 8 bars of 3/4 = 24 beats
       bridge: {
-        label: 'Mostek (Canticle)',
+        label: 'Mostek (Wariacja dorycka)',
         style: 'waltz',
         chords: [
           ['F', 3],

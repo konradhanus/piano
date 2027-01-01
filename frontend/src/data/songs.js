@@ -1,11 +1,7 @@
 /**
- * Curated Library of 202 Iconic Piano Songs arranged specifically for the 61-key Casio LK-280.
- * Includes 135 beloved Polish songs across 1966–2026 (Marek Grechuta, Jeden Osiem L, Perfect,
- * Lady Pank, Maanam, Kult, Dżem, sanah, Dawid Podsiadło, Kortez, Taco Hemingway, Kwiat Jabłoni,
- * Sobel, Męskie Granie and more), 30 iconic world film soundtracks & global hits (Różowa Pantera,
- * Interstellar, Amelia, Harry Potter, Star Wars, Ojciec Chrzestny, River Flows in You, Imagine,
- * Bohemian Rhapsody, Let It Be, Hallelujah, Clocks, Take On Me, The Final Countdown), 11 Polish
- * carols, classical masterworks & traditional folk pieces.
+ * Curated Library of 215 Iconic Piano Songs (Web Edition) and 46 airtight
+ * 100% Public Domain & Original Masterworks (Store Edition when `VITE_STORE_BUILD=true`),
+ * all arranged specifically for 61-key MIDI keyboards (C2–C7, MIDI 36–96).
  */
 
 import { buildSong, decadeFromYear } from './songBuilder.js';
@@ -13,8 +9,13 @@ import { POLISH_CAROLS } from './polishCarols.js';
 import { POLISH_HITS_CLASSIC } from './polishHitsClassic.js';
 import { POLISH_HITS_MODERN } from './polishHitsModern.js';
 import { WORLD_HITS } from './worldHits.js';
+import { PUBLIC_DOMAIN_EXPANDED } from './publicDomainExpanded.js';
+import { IS_STORE_BUILD as STORE_EDITION_FLAG, isSongStoreSafe } from './storeEdition.js';
 import { registerAllArrangementPacks } from './arrangements/index.js';
 import { getDefaultTierForSong } from './arrangementEngine.js';
+
+const IS_STORE_BUILD =
+  (import.meta.env ? import.meta.env.VITE_STORE_BUILD === 'true' : false) || STORE_EDITION_FLAG;
 
 registerAllArrangementPacks();
 
@@ -57,12 +58,17 @@ export const DECADE_HEADINGS = {
 
 export const SONG_CATEGORIES = [...SONG_GENRES, 'Własne'];
 
-const LEGACY_METADATA = {
-  'hes-a-pirate-easy': { genre: 'Filmowa', year: 2003 },
-  'korobeiniki-tetris': { genre: 'Filmowa', year: 1989 },
-  'the-entertainer': { genre: 'Klasyka', year: 1902 },
-  'twinkle-mozart': { genre: 'Klasyka', year: null },
-};
+const LEGACY_METADATA = IS_STORE_BUILD
+  ? {
+      'the-entertainer': { genre: 'Klasyka', year: 1902 },
+      'twinkle-mozart': { genre: 'Klasyka', year: null },
+    }
+  : {
+      'hes-a-pirate-easy': { genre: 'Filmowa', year: 2003 },
+      'korobeiniki-tetris': { genre: 'Filmowa', year: 1989 },
+      'the-entertainer': { genre: 'Klasyka', year: 1902 },
+      'twinkle-mozart': { genre: 'Klasyka', year: null },
+    };
 
 function normalizeLegacySong(song) {
   const override = LEGACY_METADATA[song.id];
@@ -631,9 +637,12 @@ const LEGACY_BASE_SONGS = [
     ],
   }),
 
-  // 14. House of the Rising Sun
-  buildSong({
-    id: 'house-rising-sun',
+  // 14. House of the Rising Sun (excluded from Store Edition v1)
+  ...(IS_STORE_BUILD
+    ? []
+    : [
+        buildSong({
+          id: 'house-rising-sun',
     title: 'Dom Wschodzącego Słońca',
     artist: 'Tradycyjna (House of the Rising Sun)',
     category: 'Popularne i Filmowe',
@@ -692,7 +701,8 @@ const LEGACY_BASE_SONGS = [
       ['E2', 1, 5], ['B2', 1, 2], ['G#3', 1, 1],
       [['A2', 'E3', 'A3'], 3, [5, 2, 1]], [['A2', 'E3', 'A3'], 3, [5, 2, 1]],
     ],
-  }),
+        }),
+      ]),
 
   // 15. Scarborough Fair
   buildSong({
@@ -839,9 +849,12 @@ const LEGACY_BASE_SONGS = [
     ],
   }),
 
-  // 18. Korobeiniki (Tetris Theme)
-  buildSong({
-    id: 'korobeiniki-tetris',
+  // 18. Korobeiniki (Tetris Theme — excluded from Store Edition v1)
+  ...(IS_STORE_BUILD
+    ? []
+    : [
+        buildSong({
+          id: 'korobeiniki-tetris',
     title: 'Korobeiniki (Motyw z Tetrisa)',
     artist: 'Tradycyjna',
     category: 'Popularne i Filmowe',
@@ -886,7 +899,8 @@ const LEGACY_BASE_SONGS = [
       ['G#2', 1, 5], ['E3', 1, 1], ['E2', 1, 5], ['E3', 1, 1],
       ['A2', 1, 5], ['E3', 1, 2], [['A2', 'E3', 'A3'], 2, [5, 2, 1]],
     ],
-  }),
+        }),
+      ]),
 
   // 19. Gymnopédie No. 1 (Erik Satie)
   buildSong({
@@ -1338,9 +1352,12 @@ const LEGACY_BASE_SONGS = [
     ],
   }),
 
-  // 27. He's a Pirate (Easy — Piraci z Karaibów)
-  buildSong({
-    id: 'hes-a-pirate-easy',
+  // 27. He's a Pirate (Easy — Piraci z Karaibów — excluded from Store Edition)
+  ...(IS_STORE_BUILD
+    ? []
+    : [
+        buildSong({
+          id: 'hes-a-pirate-easy',
     title: "He's a Pirate (Easy — Piraci z Karaibów)",
     artist: 'Klaus Badelt & Hans Zimmer',
     category: 'Popularne i Filmowe',
@@ -1430,18 +1447,24 @@ const LEGACY_BASE_SONGS = [
       ['A2', 1.5, 5], ['E3', 1.5, 1],
       [['D2', 'A2', 'D3'], 3, [5, 2, 1]],
     ],
-  }),
+        }),
+      ]),
 
   // 28–37. Najpopularniejsze polskie kolędy
   ...POLISH_CAROLS,
 ];
 
-const CLEAN_TITLE_OVERRIDES = {
-  'hes-a-pirate-easy': "He's a Pirate (Piraci z Karaibów)",
-  'queen-bohemian-rhapsody': 'Bohemian Rhapsody',
-  'kanon-pachelbela': 'Kanon w D',
-  'jezioro-labedzie': 'Jezioro Łabędzie',
-};
+const CLEAN_TITLE_OVERRIDES = IS_STORE_BUILD
+  ? {
+      'kanon-pachelbela': 'Kanon w D',
+      'jezioro-labedzie': 'Jezioro Łabędzie',
+    }
+  : {
+      'hes-a-pirate-easy': "He's a Pirate (Piraci z Karaibów)",
+      'queen-bohemian-rhapsody': 'Bohemian Rhapsody',
+      'kanon-pachelbela': 'Kanon w D',
+      'jezioro-labedzie': 'Jezioro Łabędzie',
+    };
 
 function attachCanonicalSongMeta(song) {
   const defaultTier = getDefaultTierForSong(song);
@@ -1458,9 +1481,16 @@ function attachCanonicalSongMeta(song) {
   };
 }
 
-export const CURATED_SONGS = [
-  ...WORLD_HITS,
-  ...POLISH_HITS_CLASSIC,
-  ...POLISH_HITS_MODERN,
-  ...LEGACY_BASE_SONGS.map(normalizeLegacySong),
-].map(attachCanonicalSongMeta);
+const RAW_CURATED_SONGS = IS_STORE_BUILD
+  ? [...LEGACY_BASE_SONGS.map(normalizeLegacySong), ...PUBLIC_DOMAIN_EXPANDED].filter((song) =>
+      isSongStoreSafe(song.id)
+    )
+  : [
+      ...WORLD_HITS,
+      ...POLISH_HITS_CLASSIC,
+      ...POLISH_HITS_MODERN,
+      ...LEGACY_BASE_SONGS.map(normalizeLegacySong),
+      ...PUBLIC_DOMAIN_EXPANDED,
+    ];
+
+export const CURATED_SONGS = RAW_CURATED_SONGS.map(attachCanonicalSongMeta);
