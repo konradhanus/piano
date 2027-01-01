@@ -89,16 +89,7 @@ jobs:
             build
 
       - name: Archive & Export Signed IPA and Upload to App Store Connect (optional)
-        if: >-
-          ${{
-            inputs.upload_to_app_store == true &&
-            secrets.APPLE_ASC_KEY_P8 != '' &&
-            secrets.APPLE_ASC_KEY_ID != '' &&
-            secrets.APPLE_ASC_ISSUER_ID != '' &&
-            secrets.IOS_DIST_CERT_P12_BASE64 != '' &&
-            secrets.IOS_DIST_CERT_PASSWORD != '' &&
-            secrets.IOS_PROVISIONING_PROFILE_BASE64 != ''
-          }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_to_app_store == true }}
         working-directory: frontend/ios/App
         env:
           APPLE_ASC_KEY_P8: ${{ secrets.APPLE_ASC_KEY_P8 }}
@@ -111,6 +102,10 @@ jobs:
           MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.0' }}
         run: |
           set -euo pipefail
+          if [ -z "$APPLE_ASC_KEY_P8" ] || [ -z "$APPLE_ASC_KEY_ID" ] || [ -z "$APPLE_ASC_ISSUER_ID" ] || [ -z "$IOS_DIST_CERT_P12_BASE64" ] || [ -z "$IOS_DIST_CERT_PASSWORD" ] || [ -z "$IOS_PROVISIONING_PROFILE_BASE64" ]; then
+            echo "One or more Apple signing / App Store Connect secrets are unset; skipping signed IPA archive & upload."
+            exit 0
+          fi
           KEYCHAIN_PATH="$RUNNER_TEMP/klawisz-build.keychain-db"
           KEYCHAIN_PASS="$(uuidgen)"
           CERT_PATH="$RUNNER_TEMP/dist.p12"

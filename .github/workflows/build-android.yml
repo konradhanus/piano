@@ -86,13 +86,17 @@ jobs:
 
       - name: Decode optional Android release upload keystore
         id: keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         working-directory: frontend/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > upload-keystore.jks
-          echo "path=$(pwd)/upload-keystore.jks" >> "$GITHUB_OUTPUT"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > upload-keystore.jks
+            echo "path=$(pwd)/upload-keystore.jks" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret configured; building unsigned release AAB."
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build Debug APK & Release AAB
         working-directory: frontend/android
