@@ -18,6 +18,10 @@ import { CURATED_SONGS, SONG_GENRES, SONG_DECADES } from '../src/data/songs.js';
 import { getSongArrangement } from '../src/data/arrangementEngine.js';
 import {
   monetization,
+  ADMOB_CONFIG,
+  ADMOB_LIVE_CONFIG,
+  ADMOB_TEST_CONFIG,
+  USE_LIVE_ADMOB,
   IAP_REMOVE_ADS_PRODUCT_ID,
   PRO_ENTITLEMENT_STORAGE_KEY,
   INTERSTITIAL_COOLDOWN_MS,
@@ -212,6 +216,40 @@ test('Store legal & support HTML pages exist and contain mandatory AdMob, GDPR, 
   assert.match(terms, /Non-Consumable|niezużywalny/i);
   assert.match(terms, /not affiliated|nie jest powiązany/i);
   assert.match(terms, /Casio/i);
+
+  // Live Google AdMob app-ads.txt verification
+  const appAdsPath = path.join(PUBLIC_DIR, 'app-ads.txt');
+  assert.ok(fs.existsSync(appAdsPath), 'frontend/public/app-ads.txt must exist');
+  assert.equal(
+    fs.readFileSync(appAdsPath, 'utf8').trim(),
+    'google.com, pub-8968215317199431, DIRECT, f08c47fec0942fa0'
+  );
+});
+
+test('Live production AdMob IDs (pub-8968215317199431) are wired cleanly while non-prod tests stay on safe Google test IDs', () => {
+  assert.equal(ADMOB_LIVE_CONFIG.isTesting, false);
+  assert.equal(ADMOB_LIVE_CONFIG.android.appId, 'ca-app-pub-8968215317199431~6076564850');
+  assert.equal(ADMOB_LIVE_CONFIG.android.bannerAdId, 'ca-app-pub-8968215317199431/6608504167');
+  assert.equal(ADMOB_LIVE_CONFIG.android.interstitialAdId, 'ca-app-pub-8968215317199431/6974713554');
+  assert.equal(ADMOB_LIVE_CONFIG.ios.appId, 'ca-app-pub-8968215317199431~1722386870');
+  assert.equal(ADMOB_LIVE_CONFIG.ios.bannerAdId, 'ca-app-pub-8968215317199431/2161370575');
+  assert.equal(ADMOB_LIVE_CONFIG.ios.interstitialAdId, 'ca-app-pub-8968215317199431/3729748901');
+
+  assert.equal(ADMOB_TEST_CONFIG.isTesting, true);
+  assert.match(ADMOB_TEST_CONFIG.android.appId, /^ca-app-pub-3940256099942544~/);
+  assert.match(ADMOB_TEST_CONFIG.ios.appId, /^ca-app-pub-3940256099942544~/);
+
+  // In Node unit-test runtime (not a Vite production bundle), live ads must NEVER activate
+  assert.equal(USE_LIVE_ADMOB, false);
+  assert.equal(ADMOB_CONFIG.isTesting, true);
+
+  // Verify native manifests/configs embed exact live production App IDs
+  const gradle = fs.readFileSync(path.resolve(__dirname, '..', 'android', 'app', 'build.gradle'), 'utf8');
+  assert.match(gradle, /ca-app-pub-8968215317199431~6076564850/);
+  assert.match(gradle, /ca-app-pub-3940256099942544~3347511713/);
+
+  const plist = fs.readFileSync(path.resolve(__dirname, '..', 'ios', 'App', 'App', 'Info.plist'), 'utf8');
+  assert.match(plist, /<key>GADApplicationIdentifier<\/key>\s*<string>ca-app-pub-8968215317199431~1722386870<\/string>/);
 });
 
 // ═════════════════════════════════════════════════════════════════════════════

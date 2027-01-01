@@ -22,6 +22,7 @@ import {
   InterstitialAdPluginEvents,
 } from '@capacitor-community/admob';
 import { getPlatform, isNativeApp, loadPreference, savePreference } from './nativePlatform.js';
+import { IS_STORE_BUILD } from '../data/storeEdition.js';
 
 export const IAP_REMOVE_ADS_PRODUCT_ID = 'com.hanuscommercialarts.klawisz.remove_ads';
 export const PRO_ENTITLEMENT_STORAGE_KEY = 'klawisz_pro_entitlement_v1';
@@ -30,18 +31,52 @@ export const INTERSTITIAL_MIN_SONGS = 2;
 
 const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
 
-export const ADMOB_CONFIG = Object.freeze({
+export const ADMOB_TEST_CONFIG = Object.freeze({
   android: Object.freeze({
-    appId: env.VITE_ADMOB_ANDROID_APP_ID || 'ca-app-pub-3940256099942544~3347511713',
-    bannerAdId: env.VITE_ADMOB_ANDROID_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111',
-    interstitialAdId: env.VITE_ADMOB_ANDROID_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712',
+    appId: 'ca-app-pub-3940256099942544~3347511713',
+    bannerAdId: 'ca-app-pub-3940256099942544/6300978111',
+    interstitialAdId: 'ca-app-pub-3940256099942544/1033173712',
   }),
   ios: Object.freeze({
-    appId: env.VITE_ADMOB_IOS_APP_ID || 'ca-app-pub-3940256099942544~1458002511',
-    bannerAdId: env.VITE_ADMOB_IOS_BANNER_ID || 'ca-app-pub-3940256099942544/2934735716',
-    interstitialAdId: env.VITE_ADMOB_IOS_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/4411468910',
+    appId: 'ca-app-pub-3940256099942544~1458002511',
+    bannerAdId: 'ca-app-pub-3940256099942544/2934735716',
+    interstitialAdId: 'ca-app-pub-3940256099942544/4411468910',
   }),
-  isTesting: env.VITE_ADMOB_PRODUCTION !== 'true',
+  isTesting: true,
+});
+
+export const ADMOB_LIVE_CONFIG = Object.freeze({
+  android: Object.freeze({
+    appId: 'ca-app-pub-8968215317199431~6076564850',
+    bannerAdId: 'ca-app-pub-8968215317199431/6608504167',
+    interstitialAdId: 'ca-app-pub-8968215317199431/6974713554',
+  }),
+  ios: Object.freeze({
+    appId: 'ca-app-pub-8968215317199431~1722386870',
+    bannerAdId: 'ca-app-pub-8968215317199431/2161370575',
+    interstitialAdId: 'ca-app-pub-8968215317199431/3729748901',
+  }),
+  isTesting: false,
+});
+
+const isProdBuild = Boolean(env.PROD === true || env.PROD === 'true');
+const forceTestMode = env.VITE_ADMOB_TEST_MODE === 'true' || env.VITE_ADMOB_PRODUCTION === 'false';
+export const USE_LIVE_ADMOB = Boolean(IS_STORE_BUILD && isProdBuild && !forceTestMode);
+
+const activeDefaults = USE_LIVE_ADMOB ? ADMOB_LIVE_CONFIG : ADMOB_TEST_CONFIG;
+
+export const ADMOB_CONFIG = Object.freeze({
+  android: Object.freeze({
+    appId: env.VITE_ADMOB_ANDROID_APP_ID || activeDefaults.android.appId,
+    bannerAdId: env.VITE_ADMOB_ANDROID_BANNER_ID || activeDefaults.android.bannerAdId,
+    interstitialAdId: env.VITE_ADMOB_ANDROID_INTERSTITIAL_ID || activeDefaults.android.interstitialAdId,
+  }),
+  ios: Object.freeze({
+    appId: env.VITE_ADMOB_IOS_APP_ID || activeDefaults.ios.appId,
+    bannerAdId: env.VITE_ADMOB_IOS_BANNER_ID || activeDefaults.ios.bannerAdId,
+    interstitialAdId: env.VITE_ADMOB_IOS_INTERSTITIAL_ID || activeDefaults.ios.interstitialAdId,
+  }),
+  isTesting: !USE_LIVE_ADMOB,
 });
 
 const NativeIapBridge = registerPlugin('NativeIap');

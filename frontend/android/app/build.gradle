@@ -14,10 +14,11 @@ def releaseKeyPassword = keystoreProps.getProperty('keyPassword') ?: System.gete
 def resolvedStoreFile = releaseStoreFilePath ? rootProject.file(releaseStoreFilePath) : null
 def hasReleaseSigning = resolvedStoreFile != null && resolvedStoreFile.exists() && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
-def resolvedAdmobAppId = (project.findProperty('ADMOB_ANDROID_APP_ID')
-    ?: System.getenv('VITE_ADMOB_ANDROID_APP_ID')
-    ?: System.getenv('ADMOB_ANDROID_APP_ID')
-    ?: 'ca-app-pub-3940256099942544~3347511713').toString()
+def debugAdmobAppId = 'ca-app-pub-3940256099942544~3347511713'
+def releaseAdmobAppId = ((project.findProperty('ADMOB_ANDROID_APP_ID')?.toString()?.trim())
+    ?: (System.getenv('VITE_ADMOB_ANDROID_APP_ID')?.trim())
+    ?: (System.getenv('ADMOB_ANDROID_APP_ID')?.trim())
+    ?: 'ca-app-pub-8968215317199431~6076564850').toString()
 
 android {
     namespace = "com.hanuscommercialarts.klawisz"
@@ -31,7 +32,7 @@ android {
         versionName (project.findProperty('VERSION_NAME')?.toString() ?: "1.0.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [
-            admobAppId: resolvedAdmobAppId
+            admobAppId: debugAdmobAppId
         ]
         aaptOptions {
             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -62,11 +63,17 @@ android {
     buildTypes {
         debug {
             minifyEnabled false
+            manifestPlaceholders = [
+                admobAppId: debugAdmobAppId
+            ]
         }
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            manifestPlaceholders = [
+                admobAppId: releaseAdmobAppId
+            ]
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
